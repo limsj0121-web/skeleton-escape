@@ -112,15 +112,15 @@ const _a = new V3(), _b = new V3(), _d = new V3(), _x = new V3(), _y = new V3(),
 class ArmRig {
   constructor(sd) { this.sd = sd; this.g = new THREE.Group(); this.key = ''; this.curl = 0.3; this.g.visible = false; } // sd: 왼손 -1, 오른손 +1
   build(sl, it, mouth) {
-    this.g.clear(); this.h = new THREE.Group(); this.palm = new THREE.Group(); this.hold = new THREE.Group(); this.h.add(this.palm, this.hold); this.g.add(this.h); this.arm = null;
+    this.g.clear(); this.h = new THREE.Group(); this.palm = new THREE.Group(); this.wp = null; this.hold = new THREE.Group(); this.h.add(this.palm, this.hold); this.g.add(this.h); this.arm = null;
     if (!mouth) {
       const P = (k) => armPart(k, sl); this.arm = { u: P('shaft'), d: P('shaft'), k0: P('knob'), k1: P('knob'), k2: P('knob') }; this.g.add(...Object.values(this.arm)); this.palm.scale.setScalar(1.22); this.f1 = grp(P('f1')); this.f2 = grp(P('f2')); this.f1.position.z = 0.112; this.f2.position.z = 0.072; this.f1.add(this.f2); this.th = grp(P('th')); this.th.position.set(this.sd * 0.058, -0.006, 0.02); this.palm.add(P('palm'), this.f1, this.th);
     }
-    if (it) { const d = ITEMS[it.k], m = itemMesh(it).clone(), big = it.k === 'b_skull' || it.k === 'b_ribs'; this.hold.add(m); m.traverse((o) => { if (o.material === Mat.line) o.material = Mat.lineThin; else if (o.material === Mat.toon) o.material = Mat.arm; }); m.scale.setScalar(big ? 0.52 : d.t === 'b' ? 0.85 : 0.95); if (big) { m.position.set(0, 0.08, 0.15); m.rotation.y = it.k === 'b_skull' ? 2.6 : 0.4; } else if (d.t === 'w' || d.t === 'b') { m.rotation.set(0.62, this.sd * 0.25, 0); m.translateY(it.k === 'sword' ? 0.2 : 0.17); m.position.z += 0.05; } else { m.position.set(0, 0.08, 0.09); m.rotation.y = -this.sd * 0.5; } }
+    if (it) { const d = ITEMS[it.k], m = itemMesh(it).clone(), big = isBig(it.k); this.hold.add(m); this.wp = !big && (d.t === 'w' || d.t === 'b') ? m : null; m.traverse((o) => { if (o.material === Mat.line) o.material = Mat.lineThin; else if (o.material === Mat.toon) o.material = Mat.arm; }); m.scale.setScalar(big ? 0.52 : d.t === 'b' ? 0.85 : 0.95); if (big) { m.position.set(0, 0.08, 0.15); m.rotation.y = it.k === 'b_skull' ? 2.6 : 0.4; } else if (d.t === 'w' || d.t === 'b') { m.rotation.set(HOLD.tilt, this.sd * 0.25, 0); m.translateY(HOLD.up); } else { m.position.set(0, 0.08, 0.09); m.rotation.y = -this.sd * 0.5; } }
   }
   // sh 어깨, hd 손(같은 좌표계), dir 손끝 방향, up 손등 방향, roll 손목 비틀기
-  update(dt, sh, hd, dir, up, curl, roll, it, sl, mouth) {
-    const key = (sl ? 1 : 0) + (mouth ? 'm' : '') + (it ? it.k + (it.s || 0) : ''); if (key !== this.key) { this.key = key; this.build(sl, it, mouth); } this.g.visible = true; this.curl = lerp(this.curl, curl, 1 - Math.exp(-dt * 20));
+  update(dt, sh, hd, dir, up, curl, roll, it, sl, mouth, aim = 0) { // aim: 무기를 앞으로 뻗은 정도
+    const key = (sl ? 1 : 0) + (mouth ? 'm' : '') + (it ? it.k + (it.s || 0) : ''); if (key !== this.key) { this.key = key; this.build(sl, it, mouth); } if (this.wp && it) { this.hold.rotation.x = aim * (Math.PI / 2 - HOLD.tilt); this.wp.scale.y = heldY(it.k, aim); } this.g.visible = true; this.curl = lerp(this.curl, curl, 1 - Math.exp(-dt * 20));
     _z.copy(dir).normalize(); _x.crossVectors(up, _z); if (_x.lengthSq() < 1e-4) _x.set(1, 0, 0); _x.normalize(); _y.crossVectors(_z, _x); _mm.makeBasis(_x, _y, _z); this.h.quaternion.setFromRotationMatrix(_mm); this.h.position.copy(hd); if (!this.arm) return; this.palm.rotation.z = roll;
     const c = this.curl; this.f1.rotation.x = c * 1.35 - 0.12; this.f2.rotation.x = c * 1.7; this.th.rotation.set(c * 0.7, this.sd * (1.0 - c * 1.5), 0);
     const A = this.arm, w = _a.copy(hd).addScaledVector(_z, -0.05), D = _d.copy(w).sub(sh), L = Math.max(0.05, D.length()), l = Math.max(0.23, L * 0.515), b = Math.sqrt(Math.max(0, l * l - (L * L) / 4)); D.multiplyScalar(1 / L);
@@ -201,11 +201,16 @@ class SkelRig {
       const p = ARM[i], A = this.arms[p], q = st.arms && st.arms[p], on = !!q && (!!parts[p] || q.mouth); if (A) A.u.visible = !on; let X = this.xa[i]; if (!on) { if (X) X.g.visible = false; continue; }
       if (!ready) { R.updateMatrixWorld(true); ready = true; } if (!X) { X = this.xa[i] = new ArmRig(i === 'L' ? -1 : 1); R.add(X.g); }
       const sh = q.s ? R.worldToLocal(new V3().copy(q.s)) : A ? R.worldToLocal(A.u.getWorldPosition(new V3())) : new V3(0, 1, 0), hd = R.worldToLocal(new V3().copy(q.p)), dir = q.d ? new V3().copy(q.d) : new V3().copy(hd).sub(sh); if (q.d) { dir.applyQuaternion(R.quaternion.clone().invert()); } const up = q.up ? new V3().copy(q.up).applyQuaternion(R.quaternion.clone().invert()) : new V3(0, 1, 0);
-      X.update(dt, sh, hd, dir, up, q.curl ?? 0.4, q.roll || 0, hands[i], parts[p]?.s, q.mouth);
+      X.update(dt, sh, hd, dir, up, q.curl ?? 0.4, q.roll || 0, hands[i], parts[p]?.s, q.mouth, q.aim || 0);
     }
   }
 }
 
+// 손에 든 무기의 진짜 길이: 그리는 것과 맞는 판정이 같은 값을 쓴다. aim 0 세워 든 자세, 1 앞으로 뻗은 자세(채찍은 뻗을 때 길어진다)
+const HOLD = { tilt: 0.62, up: 0.17, big: 0.42 }, heldTops = {}, isBig = (k) => k === 'b_skull' || k === 'b_ribs';
+const heldTop = (k) => (heldTops[k] = heldTops[k] || Math.max(0.1, new THREE.Box3().setFromObject(itemMesh({ k })).max.y));
+function heldY(k, aim) { const d = ITEMS[k], n = d.t === 'b' ? 0.85 : 0.95; if (!d.len) return n; const l = (d.len - HOLD.up) / heldTop(k); return d.lash ? lerp(n, l, aim) : l; }
+const heldLen = (k, aim = 1) => (isBig(k) ? HOLD.big : HOLD.up + heldTop(k) * heldY(k, aim));
 const itemCache = {};
 const ITEM_SHAPES = {
   spear: () => [['c', '#8a5a34', [0, 0.1, 0], [0.028, 1.1, 0.028]], ['k', '#dfe6ee', [0, 0.8, 0], [0.075, 0.3, 0.04]], ['b', '#c4573c', [0, 0.6, 0], [0.12, 0.06, 0.06]]],

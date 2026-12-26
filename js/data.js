@@ -55,48 +55,51 @@ const FINAL = STAGES[15] = { id: 'gate', boss: 'rider', n: '왕의 성', wall: [
 const PARTS = ['skull', 'ribs', 'armL', 'armR', 'legL', 'legR'];
 const PNAME = { skull: '두개골', ribs: '갈비뼈', armL: '왼팔', armR: '오른팔', legL: '왼다리', legR: '오른다리' };
 const PMAX = { skull: 40, ribs: 80, armL: 30, armR: 30, legL: 35, legR: 35 }; // 뼈마다 최대 체력. 머리와 갈비뼈가 튼튼하다
-const SLIMEHP = 0.8, HEAL = { milk: 25, glue: 30 }, CHARM = { neck: 0.2, boots: 0.12 }; // 슬라임 뼈의 체력 배율, 회복량, 부적이 처음부터 주는 고정 효과
+const SLIMEHP = 0.8, HEAL = { milk: 25, glue: 30 }; // 슬라임 뼈의 체력 배율, 회복량
+// 부적의 효과: [강화하지 않았을 때, 강화 한 단계마다 더해지는 몫, pct면 백분율로 보여 준다]. 설명의 {v}에 지금 값이 들어간다
+const CHARM = { neck: [0.12, 0.03, 1], boots: [0.08, 0.015, 1], lid: [0.15, 0.03, 1], thorn: [4, 1], greave: [0.45, 0.035, 1], candle: [0.45, 0.045, 1] };
+const FIST = { dmg: 5, cd: 0.5, cut: 9 }, HEADBUTT = { dmg: 4, cd: 0.8, cut: 6 }; // 맨주먹, 팔이 없을 때의 박치기
 const BROKEN = 0.65; // 부러져 떨어진 뼈를 다시 끼웠을 때 체력. 휴식터에서 저절로 낫지는 않는다
 const PKIND = { skull: 'b_skull', ribs: 'b_ribs', armL: 'b_arm', armR: 'b_arm', legL: 'b_leg', legR: 'b_leg' };
 const KSLOTS = { b_skull: ['skull'], b_ribs: ['ribs'], b_arm: ['armR', 'armL'], b_leg: ['legR', 'legL'] };
 
 // use: 마시거나 바르는 데 걸리는 초(그동안 느려진다), rare: 아주 드물게 나오는 센 물건
 const ITEMS = {
-  knife: { n: '녹슨 칼', w: 1, h: 3, t: 'w', dmg: 24, cd: 0.42, cut: 60, d: '덩굴과 거미줄을 단숨에 자른다.' },
-  pan: { n: '프라이팬', w: 2, h: 3, t: 'w', dmg: 20, cd: 0.62, cut: 14, kb: 3, d: '맞으면 멀리 날아간다. 요리는 못 한다.' },
-  torch: { n: '횃불', w: 1, h: 3, t: 'w', dmg: 15, cd: 0.5, cut: 40, light: true, d: '들고 있으면 주변이 환하다. 거미줄도 잘 탄다.' },
-  sword: { n: '굶주린 검', w: 1, h: 4, t: 'w', dmg: 15, cd: 0.44, cut: 40, grow: 'kill', max: 20, d: '몬스터를 잡을 때마다 공격력 +2. 죽으면 처음으로 돌아간다.' },
-  spear: { n: '기사의 창', w: 1, h: 4, t: 'w', dmg: 19, cd: 0.55, cut: 16, reach: 3.2, d: '길다. 다가오기 전에 찌른다.' },
-  hammer: { n: '대왕 망치', w: 2, h: 4, t: 'w', dmg: 40, cd: 0.95, cut: 34, kb: 3.4, stun: 1.1, rare: 1, d: '느리지만 한 방이다. 맞은 녀석은 별을 본다.' },
-  brand: { n: '용암검', w: 1, h: 4, t: 'w', dmg: 34, cd: 0.42, cut: 120, light: true, rare: 1, d: '용암을 굳혀 만든 검. 환하게 타오르고 덩굴도 한 번에 벤다.' },
-  thorn: { n: '가시 조끼', w: 2, h: 2, t: 'c', d: '가방에 두면 나를 때린 몬스터가 14 피해를 입는다.' },
-  greave: { n: '무쇠 장화', w: 2, h: 2, t: 'c', d: '가방에 두면 얕은 용암의 피해가 60% 줄어든다. 깊은 용암은 못 막는다.' },
+  knife: { n: '녹슨 칼', w: 1, h: 3, t: 'w', dmg: 24, cd: 0.56, cut: 60, d: '덩굴과 거미줄을 단숨에 자른다.' },
+  pan: { n: '프라이팬', w: 2, h: 3, t: 'w', dmg: 20, cd: 0.82, cut: 14, kb: 3, d: '맞으면 멀리 날아간다. 요리는 못 한다.' },
+  torch: { n: '횃불', w: 1, h: 3, t: 'w', dmg: 15, cd: 0.66, cut: 40, light: true, d: '들고 있으면 주변이 환하다. 거미줄도 잘 탄다.' },
+  sword: { n: '굶주린 검', w: 1, h: 4, t: 'w', dmg: 15, cd: 0.58, cut: 40, grow: 'kill', max: 20, d: '몬스터를 잡을 때마다 공격력 +2. 죽으면 처음으로 돌아간다.' },
+  spear: { n: '기사의 창', w: 1, h: 4, t: 'w', dmg: 19, cd: 0.74, cut: 16, len: 1.6, d: '길다. 다가오기 전에 찌른다.' },
+  hammer: { n: '대왕 망치', w: 2, h: 4, t: 'w', dmg: 40, cd: 1.65, cut: 34, kb: 3.4, stun: 1.1, rare: 1, d: '느리지만 한 방이다. 맞은 녀석은 별을 본다.' },
+  brand: { n: '용암검', w: 1, h: 4, t: 'w', dmg: 34, cd: 0.56, cut: 120, light: true, rare: 1, d: '용암을 굳혀 만든 검. 환하게 타오르고 덩굴도 한 번에 벤다.' },
+  thorn: { n: '가시 조끼', w: 2, h: 2, t: 'c', d: '가방에 두면 나를 때린 몬스터가 {v} 피해를 입는다.' },
+  greave: { n: '무쇠 장화', w: 2, h: 2, t: 'c', d: '가방에 두면 얕은 용암의 피해가 {v} 줄어든다. 깊은 용암은 못 막는다.' },
   cloak: { n: '유령 보자기', w: 1, h: 2, t: 'u', use: 0.4, d: '12초 동안 몬스터가 나를 못 본다.' },
   giant: { n: '거인 우유', w: 2, h: 2, t: 'u', use: 0.7, rare: 1, d: '15초 동안 두 배로 세게 때리고 절반만 다친다.' },
   bolt: { n: '번개 병', w: 1, h: 2, t: 'u', use: 0.4, rare: 1, d: '둘레 10m의 모든 몬스터에게 번개를 떨어뜨린다.' },
   clock: { n: '시간 태엽', w: 1, h: 1, t: 'u', use: 0.5, rare: 1, d: '용암을 20초 전으로 되감는다.' },
-  neck: { n: '생존자의 목걸이', w: 1, h: 2, t: 'c', d: '가방에 두면 뼈 체력이 20% 늘어난다.' },
-  boots: { n: '뚜벅이 부적', w: 1, h: 1, t: 'c', d: '가방에 두면 이동 속도가 12% 빨라진다.' },
-  lid: { n: '냄비 뚜껑', w: 2, h: 2, t: 'c', d: '가방에 두면 받는 피해가 25% 줄어든다.' },
+  neck: { n: '생존자의 목걸이', w: 1, h: 2, t: 'c', d: '가방에 두면 뼈 체력이 {v} 늘어난다.' },
+  boots: { n: '뚜벅이 부적', w: 1, h: 1, t: 'c', d: '가방에 두면 이동 속도가 {v} 빨라진다.' },
+  lid: { n: '냄비 뚜껑', w: 2, h: 2, t: 'c', d: '가방에 두면 받는 피해가 {v} 줄어든다.' },
   milk: { n: '뼈튼튼 우유', w: 1, h: 2, t: 'u', use: 0.8, d: '붙어 있는 뼈를 모두 25 회복한다.' },
   glue: { n: '아교 붕대', w: 1, h: 1, t: 'u', use: 0.6, d: '가장 많이 다친 뼈를 30 회복한다.' },
   wing: { n: '박쥐 날개 주스', w: 1, h: 2, t: 'u', use: 0.5, d: '15초 동안 40% 빨라지고 지치지 않는다.' },
   fly: { n: '반딧불 병', w: 1, h: 2, t: 'u', use: 0.4, d: '25초 동안 사다리까지 길을 밝혀 준다.' },
   ice: { n: '얼음 항아리', w: 2, h: 2, t: 'u', use: 0.4, d: '용암을 15초 동안 굳힌다.' },
   bomb: { n: '해골 폭탄', w: 2, h: 2, t: 'u', d: '2초 뒤 폭발해 옆 벽을 부순다. 용암도 그 길로 온다.' },
-  whip: { n: '덩굴 채찍', w: 1, h: 3, t: 'w', dmg: 12, cd: 0.6, cut: 12, reach: 3.7, pull: 1.6, d: '덩굴을 뜯어 만든다. 멀리서 때리고 몬스터를 끌어온다. 끌려온 녀석은 잡기 쉽다.' },
+  whip: { n: '덩굴 채찍', w: 1, h: 3, t: 'w', dmg: 12, cd: 0.8, cut: 12, len: 2.1, lash: true, pull: 1.6, d: '덩굴을 뜯어 만든다. 멀리서 때리고 몬스터를 끌어온다. 끌려온 녀석은 잡기 쉽다.' },
   cob: { n: '거미줄 뭉치', w: 1, h: 1, t: 'u', d: '거미줄을 뜯어 만든다. 던지면 몬스터가 묶이고 바닥이 끈적해진다.' },
-  candle: { n: '영혼 양초', w: 1, h: 2, t: 'c', d: '가방에 두면 쓰러질 때 한 번 그 자리에서 되살아난다.' },
+  candle: { n: '영혼 양초', w: 1, h: 2, t: 'c', d: '가방에 두면 쓰러질 때 한 번 그 자리에서 체력 {v}로 되살아난다.' },
   ore1: { n: '숫돌', w: 1, h: 1, t: 'm', up: 1, d: '가방에서 무기나 부적 위에 끌어다 놓으면 강화 +1.' },
   ore2: { n: '강철 조각', w: 1, h: 1, t: 'm', up: 2, d: '가방에서 무기나 부적 위에 끌어다 놓으면 강화 +2.' },
   ore3: { n: '별똥별 조각', w: 1, h: 1, t: 'm', up: 3, d: '가방에서 무기나 부적 위에 끌어다 놓으면 강화 +3. 높은 층에서만 나온다.' },
   tooth: { n: '금니', w: 1, h: 1, t: 't', gold: 1, d: '보물상 두더지가 좋아한다.' },
   cup: { n: '은잔', w: 1, h: 2, t: 't', gold: 2, d: '보물상에게 아이템과 바꿀 수 있다.' },
   crown: { n: '낡은 왕관', w: 2, h: 2, t: 't', gold: 4, d: '무겁지만 값지다. 보물상이 눈을 빛낸다.' },
-  b_skull: { n: '두개골', w: 2, h: 2, t: 'b', dmg: 14, cd: 0.6, cut: 12, d: '푸른 불에서 다시 끼울 수 있다.' },
-  b_ribs: { n: '갈비뼈', w: 2, h: 3, t: 'b', dmg: 12, cd: 0.7, cut: 10, d: '푸른 불에서 다시 끼울 수 있다.' },
-  b_arm: { n: '팔뼈', w: 1, h: 3, t: 'b', dmg: 15, cd: 0.5, cut: 14, d: '손에 들면 몽둥이가 된다.' },
-  b_leg: { n: '다리뼈', w: 1, h: 4, t: 'b', dmg: 18, cd: 0.58, cut: 16, d: '손에 들면 꽤 좋은 몽둥이가 된다.' },
+  b_skull: { n: '두개골', w: 2, h: 2, t: 'b', dmg: 11, cd: 0.82, cut: 12, d: '푸른 불에서 다시 끼울 수 있다.' },
+  b_ribs: { n: '갈비뼈', w: 2, h: 3, t: 'b', dmg: 10, cd: 0.95, cut: 10, d: '푸른 불에서 다시 끼울 수 있다.' },
+  b_arm: { n: '팔뼈', w: 1, h: 3, t: 'b', dmg: 12, cd: 0.7, cut: 14, d: '손에 들면 몽둥이가 된다.' },
+  b_leg: { n: '다리뼈', w: 1, h: 4, t: 'b', dmg: 14, cd: 0.8, cut: 16, d: '손에 들면 꽤 좋은 몽둥이가 된다.' },
 };
 // [아이템, 가중치(숫자나 층에 따른 식), 나오기 시작하는 층]. 귀한 것은 층마다 LUCK.rare만큼 더 잘 나오고, 장비는 층마다 LUCK.up 확률로 강화된 채 나온다
 const LUCK = { rare: 0.1, up: 0.04 };
@@ -123,15 +126,15 @@ const MOBS = {
   bomber: { n: '파이어봄', hp: 30, dmg: 60, sp: SPD.mid, size: 80, r: 0.4, h: 0.86, mid: 0.43, see: 4, near: 4.2, fuse: 1, blast: 3.2, stun: 1.5, grip: 6, flinch: 1 },
   rocker: { n: '락커', hp: 45, dmg: 12, sp: SPD.mid, size: 100, r: 0.42, h: 1.08, mid: 0.55, see: 5, near: 10, wind: 0.6, cd: [1.6, 2.4], grip: 5, flinch: 1 },
 
-  golem: { n: '얼음골렘', elite: 1, tough: 0.5, hp: 160, dmg: 30, sp: SPD.low, size: 220, r: 0.85, h: 2.38, mid: 1.2, see: 6, near: 2.7, wind: 1.7, reach: 3.3, arc: -0.2, cd: [1.2, 1.8], cold: 4.2, heavy: 1, hit: { fl: 16, up: 7.5 }, grip: 2.5 },
-  screamer: { n: '스크리머', elite: 1, tough: 0.5, hp: 100, dmg: 35, sp: SPD.high, size: 170, r: 0.6, h: 1.08, mid: 0.6, see: 0, reach: 1.6, arc: 0.1, hit: { kb: 2 }, stun: 0.4, grip: 2.5 },
-  eligan: { n: '엘리건', elite: 1, tough: 0.5, hp: 120, dmg: 25, sp: SPD.midhigh, size: 210, r: 0.52, lo: 0.25, h: 1.25, mid: 0.75, hover: 1, see: 8, near: 5, wind: 0.85, aim: 0.41, cd: [1.4, 2], rush: { v: 9.5, t: 0.9, kb: 9 }, grip: 2.5 },
-  guardian: { n: '가디언', elite: 1, tough: 0.5, hp: 250, dmg: 60, sp: SPD.midlow, size: 280, r: 0.95, h: 3.02, mid: 1.5, see: 6, near: 3.1, wind: 1.7, reach: 3.9, arc: -0.3, cd: [1.2, 1.8], quake: 8, slow: 2, heavy: 1, hit: { fl: 18, up: 8, stun: 2 }, grip: 2 },
-  mage: { n: '그랜드 메지션', elite: 1, tough: 0.5, hp: 90, dmg: 6, sp: SPD.mid, size: 175, r: 0.4, lo: 0.3, h: 2.2, mid: 1.3, hover: 1, see: 7, near: 12, cd: [2.5, 3.5], beam: { warm: 1.4, last: 3, rate: 5, w: 0.42 }, grip: 2.5 },
+  golem: { n: '얼음골렘', elite: 1, tough: 0.5, hp: 200, dmg: 30, sp: SPD.low, size: 220, r: 0.85, h: 2.38, mid: 1.2, see: 6, near: 2.7, wind: 1.7, reach: 3.3, arc: -0.2, cd: [1.2, 1.8], cold: 4.2, heavy: 1, hit: { fl: 16, up: 7.5 }, grip: 2.5 },
+  screamer: { n: '스크리머', elite: 1, tough: 0.5, hp: 125, dmg: 35, sp: SPD.high, size: 170, r: 0.6, h: 1.08, mid: 0.6, see: 0, reach: 1.6, arc: 0.1, hit: { kb: 2 }, stun: 0.4, grip: 2.5 },
+  eligan: { n: '엘리건', elite: 1, tough: 0.5, hp: 150, dmg: 25, sp: SPD.midhigh, size: 210, r: 0.52, lo: 0.25, h: 1.25, mid: 0.75, hover: 1, see: 8, near: 5, wind: 0.85, aim: 0.41, cd: [1.4, 2], rush: { v: 9.5, t: 0.9, kb: 9 }, grip: 2.5 },
+  guardian: { n: '가디언', elite: 1, tough: 0.5, hp: 313, dmg: 60, sp: SPD.midlow, size: 280, r: 0.95, h: 3.02, mid: 1.5, see: 6, near: 3.1, wind: 1.7, reach: 3.9, arc: -0.3, cd: [1.2, 1.8], quake: 8, slow: 2, heavy: 1, hit: { fl: 18, up: 8, stun: 2 }, grip: 2 },
+  mage: { n: '그랜드 메지션', elite: 1, tough: 0.5, hp: 113, dmg: 6, sp: SPD.mid, size: 175, r: 0.4, lo: 0.3, h: 2.2, mid: 1.3, hover: 1, see: 7, near: 12, cd: [2.5, 3.5], beam: { warm: 1.4, last: 3, rate: 5, w: 0.42 }, grip: 2.5 },
 
-  dread: { n: '어둠의 공포', boss: 1, tough: 0.25, hp: 390, dmg: 15, sp: 3.6, size: 250, r: 0.85, h: 2.7, mid: 1.4, see: 9, near: 3, wind: 0.9, reach: 2.4, arc: 0.1, burst: 12, blind: 3, hit: { kb: 3, inv: 0.25 }, rush: { v: 10, t: 0.8, dmg: 15, kb: 9 }, grip: 2 },
-  lurker: { n: '오염 이끼 잠복꾼', boss: 1, tough: 0.25, hp: 450, dmg: 20, sp: SPD.midlow, size: 270, r: 0.85, h: 0.9, mid: 0.35, see: 12, wind: 0.8, fist: { dmg: 20, stun: 0.8 }, drown: 50, rock: { dmg: 20, stun: 0.5 }, rush: { v: 8.5, t: 1.3 }, grip: 2 },
-  rider: { n: '유령기수', boss: 1, tough: 0.25, hp: 500, dmg: 40, sp: 5, foot: SPD.low, size: 290, r: 0.85, h: 3, mid: 1.6, see: 12, wind: 1.1, spear: 30, flame: { dps: 20, last: 10, r: 1.25 }, rush: { v: 12.5, t: 1.5, dmg: 40, fl: 13, up: 6 }, walk: { v: 6.5, t: 1.1, dmg: 40, fl: 11, up: 5 }, grip: 2 },
+  dread: { n: '어둠의 공포', boss: 1, tough: 0.25, hp: 507, dmg: 15, sp: 3.6, size: 250, r: 0.85, h: 2.7, mid: 1.4, see: 9, near: 3, wind: 0.9, reach: 2.4, arc: 0.1, burst: 12, blind: 3, hit: { kb: 3, inv: 0.25 }, rush: { v: 10, t: 0.8, dmg: 15, kb: 9 }, grip: 2 },
+  lurker: { n: '오염 이끼 잠복꾼', boss: 1, tough: 0.25, hp: 585, dmg: 20, sp: SPD.midlow, size: 270, r: 0.85, h: 0.9, mid: 0.35, see: 12, wind: 0.8, fist: { dmg: 20, stun: 0.8 }, drown: 50, rock: { dmg: 20, stun: 0.5 }, rush: { v: 8.5, t: 1.3 }, grip: 2 },
+  rider: { n: '유령기수', boss: 1, tough: 0.25, hp: 650, dmg: 40, sp: 5, foot: SPD.low, size: 290, r: 0.85, h: 3, mid: 1.6, see: 12, wind: 1.1, spear: 30, flame: { dps: 20, last: 10, r: 1.25 }, rush: { v: 12.5, t: 1.5, dmg: 40, fl: 13, up: 6 }, walk: { v: 6.5, t: 1.1, dmg: 40, fl: 11, up: 5 }, grip: 2 },
   steed: { n: '유령기수의 말', tough: 0.5, hp: 120, dmg: 18, sp: 5, size: 230, r: 0.7, h: 2, mid: 1.1, see: 6, near: 8, wind: 0.7, cool: 2.5, rush: { v: 10, t: 0.9, fl: 11, up: 5.5 }, grip: 2.5 },
 };
 const ELITES = Object.keys(MOBS).filter((k) => MOBS[k].elite);
@@ -163,9 +166,10 @@ const LEAF = { L: 2.07, P: 2.09, max: 1.6, hand: 60, damp: 9, drag: 1.5, body: 0
 // 거미줄 뭉치: r 퍼지는 반지름, hold 묶이는 초, life 바닥에 남는 초, slow 그 위에서의 속도 배율
 const COB = { r: 1.7, hold: 3.5, life: 12, slow: 0.3 };
 // 닿아서 치기: v 손끝이 이 빠르기(m/s)일 때 제 피해, min 이보다 느린 접촉은 피해가 없다(배율), max 크게 휘둘렀을 때 피해 배율, shock 한 번에 이만큼 아프면 기절한다, stun 기절하는 초
-// jab 한 번 클릭에 손을 내미는 초, spin 이보다 빨리(라디안/초) 화면을 돌리면 잡지 않고 때린다
-// 한 번 닿으면 떼기 전에는 다시 아프지 않다. gap 떨어졌다고 치는 초, cock 손을 이만큼(m) 안쪽으로 당겨야 뗀 것으로 친다, wind 이만큼까지 당겼다가 뻗는다, rec 맞힌 뒤 튕겨 돌아오는 초
-const STRIKE = { v: 9, min: 0.35, max: 1.8, shock: 42, stun: 0.9, jab: 0.17, spin: 2.2, gap: 0.12, cock: 0.78, wind: 0.52, rec: 0.2 };
+// out, fist 무기와 주먹을 내미는 거리(눈에서 m), fat 맞았다고 치는 무기의 두께(m). 보이는 무기 끝이 실제로 닿아야 아프다
+// jab 한 번 클릭에 손을 내미는 초(느린 무기는 cd에 lag을 곱한 만큼까지 길어진다), spin 이보다 빨리(라디안/초) 화면을 돌리면 잡지 않고 때린다
+// 한 번 닿으면 떼기 전에는 다시 아프지 않다. gap 떨어졌다고 치는 초, cock 손을 이만큼(m) 안쪽으로 당겨야 뗀 것으로 친다, wind 이만큼까지 당겼다가 뻗는다, rec 맞힌 뒤 튕겨 돌아오는 초, stick 그 가운데 맞힌 자리에 멈춰 있는 초
+const STRIKE = { v: 9, min: 0.35, max: 1.8, shock: 42, stun: 0.9, out: 1.35, fist: 1.45, fat: 0.14, jab: 0.28, lag: 0.28, spin: 2.2, gap: 0.12, cock: 0.78, wind: 0.36, rec: 0.3, stick: 0.07 };
 const SHOUTS = ['여기야!', '내 뼈 좀 챙겨 줘!', '용암 온다! 뛰어!', '덜그럭 덜그럭', '이 길 아니야!', '사다리 찾았다!'];
 const ARMOR_FALL = ['세상이... 빙글빙글...', '제 몸통 보신 분?', '눈알이 안 멈춰요오오.', '위층에서 또 봬요...'];
 const SHAKEN = ['으어어어어', '뼈 빠진다!', '눈알 튀어나와!', '나도 흔들 거야!'], RIDER = ['이랴!', '와, 높다!', '등뼈가 배긴다.', '멀미 나...'];
@@ -179,8 +183,11 @@ function themeOrder(seed) { // 5층 구간마다 그 구간의 테마로만 채�
   for (let t = 0; t < TIERS.length; t++) { const pool = THEMES.filter((q) => q.tier === t), end = (t + 1) * 5 - 1; while (out.length < end) { const s = shuffle(pool, r); if (out.length && s[0] === out[out.length - 1]) s.push(s.shift()); out.push(...s.slice(0, end - out.length)); } out.push(STAGES[end + 1]); }
   return out;
 }
-const worth = (it) => { const d = ITEMS[it.k]; return d.t === 't' ? d.gold : d.t === 'w' ? Math.min(4, (d.rare ? 4 : 1) + Math.floor((it.up || 0) / 2) + Math.floor((it.lv || 0) / 6)) : 0; }; // 강화 재료 좌판에서 쳐 주는 값: 보물과 무기(덩굴 채찍 포함)
+const worth = (it) => { const d = ITEMS[it.k]; return d.t === 't' ? d.gold : d.t === 'w' ? Math.min(4, (d.rare ? 4 : 1) + Math.floor((it.up || 0) / 2) + Math.floor((it.lv || 0) / 6)) : d.t === 'c' ? Math.min(4, 1 + Math.floor((it.up || 0) / 2)) : 0; }; // 강화 재료 좌판에서 쳐 주는 값: 보물, 무기(덩굴 채찍 포함), 부적
 const isGear = (it) => !!it && (ITEMS[it.k].t === 'w' || ITEMS[it.k].t === 'c'); // 강화할 수 있는 것
+const charmVal = (k, up = 0) => CHARM[k][0] + CHARM[k][1] * up, charmText = (k, up) => (CHARM[k][2] ? `${Math.round(charmVal(k, up) * 1000) / 10}%` : String(Math.round(charmVal(k, up) * 10) / 10));
+const powerOf = (it, up = it.up || 0) => { const d = ITEMS[it.k]; return CHARM[it.k] ? charmText(it.k, up) : d.dmg ? String(Math.round((d.dmg + (it.k === 'sword' ? 2 * (it.lv || 0) : 0)) * (1 + UP.dmg * up))) : ''; }; // 화면에 보여 주는 지금 수치
+const itemDesc = (it) => ITEMS[it.k].d.replace('{v}', powerOf(it)) + (isGear(it) && (it.up || 0) < UP.max ? ` 한 단계 더 강화하면 ${powerOf(it, (it.up || 0) + 1)}.` : '');
 function rollLoot(r, floor) { // 높은 층일수록 귀한 것, 좋은 재료, 이미 강화된 장비가 잘 나온다
   const t = LOOT.filter((l) => l[2] <= floor).map((l) => [l[0], (typeof l[1] === 'function' ? l[1](floor) : l[1]) * (ITEMS[l[0]].rare ? 1 + floor * LUCK.rare : 1)]); let s = r() * t.reduce((a, l) => a + l[1], 0), k = 'glue';
   for (const l of t) if ((s -= l[1]) <= 0) { k = l[0]; break; } const it = { k, ...(ITEMS[k].grow ? { lv: 0 } : {}) }, a = r(), b = r(); if (isGear(it) && a < floor * LUCK.up) it.up = 1 + Math.floor(b * (1 + floor / 5)); return it;

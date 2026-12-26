@@ -13,7 +13,7 @@ function stunSkel(s, t) { // 기절: 관절이 없는 것처럼 축 늘어진다
 // o: only 맞는 부위, kb 밀려남, fl 날아감, up 위로, stun 기절, slow 둔화, wall 벽에 박으면 받는 피해, inv 잠깐 안 맞는 초, m 때린 몬스터
 function harm(s, n, x, z, o = {}) {
   if (!mine(s) || !s.up || s.inv > 0 || s.nab?.k === 'drown') return false; const a = Math.atan2(s.x - x, s.z - z); if (n > 0) hurt(s, n, o.only, x, z); s.inv = o.inv ?? 0.35; Snd.play('hurt', near(s.x, s.z)); Fx.burst(s.x, s.y + 1, s.z, BONE, 5, 3);
-  if (o.m && n > 0 && s === G.me) { const e = Bag.find('thorn'); if (e) fire('hm', o.m.i, r2(14 * (1 + 0.3 * (e.it.up || 0))), r2(Math.sin(a) * -0.4), r2(Math.cos(a) * -0.4)); } if (!s.up) return true;
+  if (o.m && n > 0 && s === G.me) { const e = Bag.charm('thorn'); if (e) fire('hm', o.m.i, r2(e), r2(Math.sin(a) * -0.4), r2(Math.cos(a) * -0.4)); } if (!s.up) return true;
   if (o.fl) { fling(s, Math.sin(a), Math.cos(a), o.fl, o.up || FLING.up, o.stun > 0); s.inv = Math.max(s.inv, 0.9); s.wallD = o.wall || 0; } else if (o.kb) { s.vx += Math.sin(a) * o.kb; s.vz += Math.cos(a) * o.kb; s.rig.jolt(rnd(-3, 3), -3); } else s.rig.jolt(rnd(-3, 3), -2);
   if (o.stun) stunSkel(s, o.stun); if (o.slow) s.slw = Math.max(s.slw, o.slow); if (s === G.me) Fx.shake = Math.max(Fx.shake, o.fl ? 0.55 : 0.28); return true;
 }

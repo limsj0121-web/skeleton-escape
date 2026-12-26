@@ -45,6 +45,9 @@ const Bag = {
   add(it) { const o = HOME.get(it), s = o && this.fits(it, o.x, o.y, o.r) ? o : this.spot(it); if (!s) return false; G.bag.push({ it, ...s }); UI.dirty = true; return true; },
   del(e) { const i = G.bag.indexOf(e); if (i >= 0) { G.bag.splice(i, 1); HOME.set(e.it, { x: e.x, y: e.y, r: e.r }); } UI.dirty = true; },
   find(k) { return G.bag.find((e) => e.it.k === k); },
+  best(k) { return G.bag.reduce((b, e) => (e.it.k === k && (!b || (e.it.up || 0) > (b.it.up || 0)) ? e : b), null); },
+  off(e) { return ITEMS[e.it.k].t === 'c' && this.best(e.it.k) !== e; }, // 같은 부적은 겹치지 않는다. 가장 많이 강화한 것 하나만 켜지고 나머지는 꺼진다
+  charm(k) { return this.find(k) ? charmVal(k, this.up(k)) : 0; }, // 가방에 든 부적 가운데 가장 많이 강화한 것 하나의 효과
   lv(k) { let m = -1; for (const e of G.bag) if (e.it.k === k) m = Math.max(m, e.it.lv || 0); return m; },
   up(k) { let m = 0; for (const e of G.bag) if (e.it.k === k) m = Math.max(m, e.it.up || 0); return m; },
 };
@@ -79,7 +82,7 @@ const Hot = {
   },
 };
 const headIn = (s) => { const F = G.F, [x, z] = F.restPos.ladder; return !F.final && (!F.boss || G.gateOpen) && Math.abs(s.x - x) < HOLE.x && Math.abs(s.z - z - 0.2) < HOLE.z && s.y + s.tall() + 0.35 > HOLE.reach; }; // 머리가 위층 구멍에 닿았는가
-const maxHp = (s, p) => Math.round(PMAX[p] * (s.parts[p]?.s ? SLIMEHP : 1) * (s === G.me && Bag.find('neck') ? 1 + CHARM.neck + 0.03 * Bag.up('neck') : 1));
+const maxHp = (s, p) => Math.round(PMAX[p] * (s.parts[p]?.s ? SLIMEHP : 1) * (s === G.me ? 1 + Bag.charm('neck') : 1));
 // 통신용 축약형: [종류, 성장, 뼈에 남은 체력(%), 주인, 슬라임, 주인 이름, 강화]
 const pk = (it) => [it.k, it.lv | 0, Math.round((it.hp || 0) * 100), it.o || 0, it.s | 0, it.on || 0, it.up | 0];
 const upk = (a) => { if (!Array.isArray(a) || !Object.hasOwn(ITEMS, a[0])) return null; const it = { k: a[0] }; if (ITEMS[a[0]].grow) it.lv = clamp(a[1] | 0, 0, 99); if (+a[2] > 0) it.hp = clamp(+a[2] / 100, 0.01, 1); if (a[3]) it.o = String(a[3]).slice(0, 40); if (a[4]) it.s = 1; if (a[5]) it.on = String(a[5]).slice(0, 12); if (a[6] && isGear(it)) it.up = clamp(a[6] | 0, 0, UP.max); return it; };
@@ -142,7 +145,7 @@ const r2 = (v) => Math.round(v * 100) / 100;
 // ── 뼈: 피해, 떨어짐, 무너짐, 다시 붙이기 ──
 const HITW = { skull: 14, ribs: 26, armL: 15, armR: 15, legL: 15, legR: 15 };
 function hurt(s, n, only, sx, sz) {
-  if (s.dead || s.climbed || G.phase !== 'play') return; if (s === G.me) { if (Bag.find('lid') && !only) n *= 1 - Math.min(0.55, 0.25 + 0.03 * Bag.up('lid')); if (s.giant > 0) n *= 0.5; if (!s.parts.ribs) n *= 1.25; G.dmgT = Math.min(1, G.dmgT + n / 30); G.stats.hits++; } if (s.bot) n *= 0.55;
+  if (s.dead || s.climbed || G.phase !== 'play') return; if (s === G.me) { if (!only) n *= 1 - Bag.charm('lid'); if (s.giant > 0) n *= 0.5; if (!s.parts.ribs) n *= 1.25; G.dmgT = Math.min(1, G.dmgT + n / 30); G.stats.hits++; } if (s.bot) n *= 0.55;
   const have = PARTS.filter((p) => s.parts[p]), cand = only ? only.filter((p) => s.parts[p]) : have, l = cand.length ? cand : have; if (!l.length) return die(s);
   let w = l.reduce((a, p) => a + HITW[p], 0) * Math.random(), p = l[l.length - 1]; for (const q of l) if ((w -= HITW[q]) <= 0) { p = q; break; } const P = s.parts[p]; P.hp -= n; s.rig.eyes?.kick(rnd(-8, 8), rnd(-3, 8)); if (P.hp > 0) return;
   if (!holds(s, p)) return die(s);
@@ -162,7 +165,7 @@ const canJoin = (s, p) => !s.parts[p] && (p === 'skull' || p === 'ribs' || !!s.p
 const ARMS = ['armL', 'armR'];
 function die(s) {
   if (s.dead) return; if (s === G.me) {
-    const c = Bag.find('candle'); if (c) { Bag.del(c); s.fresh(); s.calm(); for (const p of PARTS) s.parts[p].hp *= Math.min(1, 0.55 + 0.045 * (c.it.up || 0)); s.inv = 3; const [x, z] = safeSpot(s, true); s.x = x; s.z = z; Fx.magic(x, z); Snd.play('magic'); UI.toast('영혼 양초가 타올라 다시 일어났다!', 'good'); return; }
+    const c = Bag.best('candle'); if (c) { Bag.del(c); s.fresh(); s.calm(); for (const p of PARTS) s.parts[p].hp *= Math.min(1, charmVal('candle', c.it.up)); s.inv = 3; const [x, z] = safeSpot(s, true); s.x = x; s.z = z; Fx.magic(x, z); Snd.play('magic'); UI.toast('영혼 양초가 타올라 다시 일어났다!', 'good'); return; }
   }
   const l = PARTS.filter((p) => s.parts[p]).map((p) => pk({ k: PKIND[p], hp: BROKEN, o: s.parts[p].o, s: s.parts[p].s, on: s.parts[p].on || (s.parts[p].o === s.id ? s.name : 0) })); let carried = [];
   if (s === G.me) { // 들고 있던 친구 뼈는 함께 쏟아진다. 저절로 자라는 아이템은 처음으로 돌아가지만 재료로 올린 강화는 남는다
@@ -195,10 +198,10 @@ const nearFire = (s) => G.F.rest && dist2(s.x, s.z, ...G.F.restPos.fire) < 4.6;
 
 // ── 이동 속도와 공격 ──
 function speedOf(s, run) {
-  const L = s.legs(), only = s.count() === 1 && s.parts.skull; let v = L === 2 ? 1 : L === 1 ? 0.72 : only ? 0.66 : s.arms() ? 0.5 : 0.4; v *= run ? 6.3 : 4.3; if (s === G.me) v *= Bag.find('boots') ? 1 + CHARM.boots + 0.015 * Bag.up('boots') : 1; if (s.wing > 0) v *= 1.4; if (s.zip > 0) v *= NICE.zip; if (s.slw > 0) v *= SLOW; if (s.cold > 0) v *= COLD; if (HANDS.some((i) => s.H[i].sip)) v *= 0.55; if (s.pig) v *= CARRY.slow; if (!L && G.F.bars.length && G.F.barNear(s.x, s.z, 0.6)) v *= 0.5;
+  const L = s.legs(), only = s.count() === 1 && s.parts.skull; let v = L === 2 ? 1 : L === 1 ? 0.72 : only ? 0.66 : s.arms() ? 0.5 : 0.4; v *= run ? 6.3 : 4.3; if (s === G.me) v *= 1 + Bag.charm('boots'); if (s.wing > 0) v *= 1.4; if (s.zip > 0) v *= NICE.zip; if (s.slw > 0) v *= SLOW; if (s.cold > 0) v *= COLD; if (HANDS.some((i) => s.H[i].sip)) v *= 0.55; if (s.pig) v *= CARRY.slow; if (!L && G.F.bars.length && G.F.barNear(s.x, s.z, 0.6)) v *= 0.5;
   const h = G.F.lavaH(s.x, s.z, G.lavaT); if (h > 0.02 && s.y < h && G.freeze <= 0) v *= 0.62; return v;
 }
-function weapon(s, i) { const it = s.hands[i], a = s.arms(); if (!a) return { dmg: 6, cd: 0.7, cut: 6, reach: 1.5, head: true }; if (!it) return { dmg: 9, cd: 0.46, cut: 9, reach: 1.75 }; const d = ITEMS[it.k], u = 1 + UP.dmg * (it.up || 0); return { dmg: ((d.dmg || 8) + (it.k === 'sword' ? 2 * (it.lv || 0) : 0)) * u, cd: (d.cd || 0.6) * (a === 1 ? 1.25 : 1), cut: (d.cut || 8) * u, reach: d.reach || 2.25, kb: d.kb, pull: d.pull, stun: d.stun }; }
+function weapon(s, i) { const it = s.hands[i], a = s.arms(); if (!a) return { ...HEADBUTT, reach: 1.45, head: true }; if (!it) return { ...FIST, reach: STRIKE.fist + 0.1 }; const d = ITEMS[it.k], u = 1 + UP.dmg * (it.up || 0); return { dmg: ((d.dmg || 8) + (it.k === 'sword' ? 2 * (it.lv || 0) : 0)) * u, cd: (d.cd || 0.6) * (a === 1 ? 1.25 : 1), cut: (d.cut || 8) * u, reach: STRIKE.out + (isWeap(it) ? heldLen(it.k) : 0.1), k: isWeap(it) ? it.k : null, kb: d.kb, pull: d.pull, stun: d.stun }; }
 const hitSide = (s) => HANDS.find((i) => isWeap(s.hands[i]) && s.parts[ARM[i]]) || (s.arms() === 2 ? (s.atkS === 'L' ? 'R' : 'L') : s.parts.armR ? 'R' : 'L');
 const sideOf = (q, s) => ((q.d % 2 ? s.x - q.x : s.z - q.z) > 0 ? -1 : 1); // 문을 미는 방향
 const useDoor = (q, s) => { const shut = Math.max(Math.abs(q.a[0]), Math.abs(q.a[1])) < 0.35, a = shut ? sideOf(q, s) * 1.5 : 0; fire('door', q.i, a, a, 1); }; // E: 닫힌 문은 밀어 열고, 열린 문은 닫는다
@@ -212,7 +215,7 @@ function attack(s, i = hitSide(s)) {
   if (s === G.me) { if (s.up) jab(s, s.H[i]); return; } if (s.atkCd > 0 || !s.up) return; const w = weapon(s, i); s.atkCd = w.cd; s.atkN++; s.atkS = i; s.H[i].sw = 0; Snd.play('swing', near(s.x, s.z)); const fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), F = G.F;
   G.delay.push([0.13, () => {
     if (!s.up || G.F !== F) return; let hit = 0;
-    for (const m of G.mobs) if (foeOk(m) && m.st !== ST.hide) { const dx = m.x - s.x, dz = m.z - s.z, d = Math.hypot(dx, dz); if (d < w.reach + 0.4 && (d < 0.9 || (dx * fx + dz * fz) / d > 0.35)) { const k = 0.55 * (w.kb || 1); fire('hm', m.i, r2(w.dmg), r2((dx / (d || 1)) * k), r2((dz / (d || 1)) * k)); if (s.bot) m.lastBot = s.id; hit++; } }
+    for (const m of G.mobs) if (foeOk(m) && m.st !== ST.hide) { const dx = m.x - s.x, dz = m.z - s.z, d = Math.hypot(dx, dz); if (d < w.reach + MOBS[m.type].r && (d < 0.9 || (dx * fx + dz * fz) / d > 0.35)) { const k = 0.55 * (w.kb || 1); fire('hm', m.i, r2(w.dmg), r2((dx / (d || 1)) * k), r2((dz / (d || 1)) * k)); if (s.bot) m.lastBot = s.id; hit++; } }
     if (!hit) strikeProps(s, w, fx, fz, 1);
   }]);
 }
@@ -293,7 +296,7 @@ function stepHazard(s, dt) {
   if (q && q.k === 'crack' && crackHot(q) >= 1 && G.freeze <= 0 && onCrack(q, s.x, s.z, 0.05)) { if (s.y < 0.12) { if ((s.crk = (s.crk || 0) - dt) <= 0) { s.crk = CRACK.every; hurt(s, CRACK.dmg * heatOf(s), low); if (!s.up) return; Fx.burst(s.x, 0.2, s.z, '#ff8a2c', 7, 2.6); Snd.play('hurt', near(s.x, s.z)); if (s === G.me) Fx.shake = Math.max(Fx.shake, 0.15); } } else s.hopB = q; } else if (s.crk > 0) s.crk -= dt;
   if (s === G.me) { const b = s.y > 0.35 && F.bars.length ? F.barNear(s.x, s.z, 0.3) : null; if (b) s.hopB = b[0]; else if (s.hopB && s.y < 0.05 && s.fl <= 0) { const o = s.hopB; s.hopB = null; if (o.k !== 'crack' || !onCrack(o, s.x, s.z, 0.05)) if (!(o.hopT > G.time)) { o.hopT = G.time + 4; nice('hop'); } } }
 }
-const heatOf = (s) => (s === G.me && Bag.find('greave') ? Math.max(0.05, 0.4 - 0.035 * Bag.up('greave')) : 1);
+const heatOf = (s) => (s === G.me ? 1 - Bag.charm('greave') : 1);
 const crackHot = (q) => { const t = (G.lavaT + q.o) % (CRACK.cold + CRACK.warm + CRACK.hot); return t < CRACK.cold ? Math.max(0, 0.4 - t) : t < CRACK.cold + CRACK.warm ? ((t - CRACK.cold) / CRACK.warm) * 0.7 : 1; }; // 1이면 데인다
 const onCrack = (q, x, z, pad = 0) => { const u = (x - q.x) * q.s + (z - q.z) * q.c, v = (x - q.x) * q.c - (z - q.z) * q.s; return Math.abs(v) < CRACK.half + pad && Math.abs(u) < CRACK.len / 2; }; // u 균열을 따라, v 가로질러
 // 잘 뜯고, 자르고, 넘고, 피하면: 물건은 안 주고 잠깐 신이 난다. 6초 안에 이으면 연속으로 센다
