@@ -211,6 +211,14 @@ const HOLD = { tilt: 0.62, up: 0.17, big: 0.42 }, heldTops = {}, isBig = (k) => 
 const heldTop = (k) => (heldTops[k] = heldTops[k] || Math.max(0.1, new THREE.Box3().setFromObject(itemMesh({ k })).max.y));
 function heldY(k, aim) { const d = ITEMS[k], n = d.t === 'b' ? 0.85 : 0.95; if (!d.len) return n; const l = (d.len - HOLD.up) / heldTop(k); return d.lash ? lerp(n, l, aim) : l; }
 const heldLen = (k, aim = 1) => (isBig(k) ? HOLD.big : HOLD.up + heldTop(k) * heldY(k, aim));
+let fineGlow = null;
+function glowBeam() { // 바닥에 놓인 고급 장비에서 솟는 빛기둥과 바닥의 빛
+  if (!fineGlow) {
+    const c = new THREE.Color(FINE.color), tint = (g, f) => { const p = g.attributes.position, a = []; for (let i = 0; i < p.count; i++) { const k = f(p, i); a.push(c.r * k, c.g * k, c.b * k); } g.setAttribute('color', new THREE.Float32BufferAttribute(a, 3)); return g; }, mat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+    const beam = (r, k) => tint(new THREE.CylinderGeometry(r * 1.25, r, 2.6, 16, 1, true).translate(0, 1.3, 0), (p, i) => (p.getY(i) < 1 ? k : 0)), disc = tint(new THREE.CircleGeometry(0.75, 24).rotateX(-Math.PI / 2).translate(0, 0.04, 0), (p, i) => (i ? 0 : 0.4)); fineGlow = [beam(0.3, 0.1), beam(0.14, 0.13), disc].map((g) => new THREE.Mesh(g, mat));
+  }
+  const g = new THREE.Group(); g.add(...fineGlow.map((m) => m.clone())); return g;
+}
 const itemCache = {};
 const ITEM_SHAPES = {
   spear: () => [['c', '#8a5a34', [0, 0.1, 0], [0.028, 1.1, 0.028]], ['k', '#dfe6ee', [0, 0.8, 0], [0.075, 0.3, 0.04]], ['b', '#c4573c', [0, 0.6, 0], [0.12, 0.06, 0.06]]],

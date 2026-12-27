@@ -33,20 +33,28 @@ function bodyBlock(s) { // 몸끼리 부딪친다: 몬스터는 뚫고 지나갈
 
 // ── 몬스터가 받는 것 ──
 const fireproof = (m) => m.type === 'ram' || m.type === 'bomber';
-function stunMob(m, t) { const D = MOBS[m.type]; t = clamp(t, 0, 4) * (D.tough || 1); if (!(t > 0.05) || (m.fg & FG.hid)) return; m.stun = Math.max(m.stun || 0, t); if (isHost()) { if (m.load) bugDrop(m); if (m.st !== ST.go && m.st !== ST.hide && !(m.lit > 0)) setSt(m, ST.go); m.cd = Math.max(m.cd, 0.4); } }
-function mobHurt(m, dmg, kx, kz, stun, from) { // 방장만 부른다. 맞아도 하던 공격은 끊기지 않는다
-  const D = MOBS[m.type], w = clamp(110 / D.size, D.boss ? 0.08 : 0.3, 1); if (m.hp <= 0) return; m.hp -= dmg; m.kb = [kx, kz]; m.x += kx * w; m.z += kz * w; m.aggro = 8; if (D.flinch) m.flinch = 0.28; G.F.collide(m, D.r, true); if (m.type === 'mummy') m.fg |= FG.rage;
+function stunMob(m, t) { const D = MOBS[m.type]; t = clamp(t, 0, 4) * (D.tough || 1); if (!(t > 0.05) || (m.fg & FG.hid)) return; m.stun = Math.max(m.stun || 0, t); if (isHost()) { if (m.load) bugDrop(m); if (m.st !== ST.go && m.st !== ST.hide && !isStone(m) && !(m.lit > 0)) setSt(m, ST.go); m.cd = Math.max(m.cd, 0.4); } }
+function mobHurt(m, dmg, kx, kz, stun, from, by = 0) { // 방장만 부른다. 맞아도 하던 공격은 끊기지 않는다. by: 1 망치, 2 폭탄
+  const D = MOBS[m.type], w = clamp(110 / D.size, D.boss ? 0.08 : 0.3, 1); if (m.hp <= 0) return; if (by === 2 && D.shatter) dmg = m.hp; else if (isStone(m)) { dmg *= by === 1 ? D.crush : D.stone; if (by !== 1) kx = kz = 0; } m.hp -= dmg; m.kb = [kx, kz]; m.x += kx * w; m.z += kz * w; m.aggro = 8; if (D.flinch) m.flinch = 0.28; G.F.collide(m, D.r, true); if (m.type === 'mummy') m.fg |= FG.rage;
   if (m.type === 'scarab' && G.sk.has(from)) { bugMad(m, from); if (m.st === ST.carry && (m.grab = (m.grab || 0) + dmg) >= 18) setSt(m, ST.go); } if (m.type === 'spider' && m.st === ST.hide) setSt(m, ST.act); if (m.hp <= 0) return killMob(m, from); if (stun || dmg >= STRIKE.shock) stunMob(m, stun || STRIKE.stun);
 }
+const isStone = (m) => m.type === 'gargoyle' && m.st === ST.cry;
+const lookYaw = (s) => (s === G.me ? Cam.yaw + Math.PI : s.yaw), facing = (s, m, c) => { const dx = m.x - s.x, dz = m.z - s.z, d = Math.hypot(dx, dz) || 1, a = lookYaw(s); return (Math.sin(a) * dx + Math.cos(a) * dz) / d > c; };
+const watched = (m) => [...G.sk.values()].some((s) => s.up && !(s.bld > 0) && !(s.stn > 0) && dist2(s.x, s.z, m.x, m.z) < 18 && facing(s, m, 0.5) && sees(s, m)); // 누가 가고일을 보고 있는가
+function flashPop(m, thrown) { // 번쩍! 쳐다보던 해골은 앞이 안 보이고, 던져서 터지면 둘레의 몬스터가 어지럽다
+  const D = MOBS.flash, s = G.me, y = (m.yy || 0) + 0.7; Snd.play('zap', near(m.x, m.z)); Fx.burst(m.x, y, m.z, '#fffbd0', 36, 6); m.lamp = 1; if (thrown) { for (const o of G.mobs) if (o !== m && foeOk(o) && dist2(o.x, o.z, m.x, m.z) < D.pop) { o.flash = 1; stunMob(o, TOSS.stun); } return; }
+  if (!s.up || s.inv > 0.5 || dist2(s.x, s.z, m.x, m.z) > D.reach || !sees(m, s)) return; if (facing(s, m, 0.3)) { s.bld = D.blind; Snd.play('warn'); UI.toast('번쩍! 눈이 부셔 앞이 안 보인다', 'bad'); } else nice('dodge');
+}
+const inWax = (x, z) => G.zones.some((q) => q.k === 'wax' && dist2(q.x, q.z, x, z) < MOBS.monk.wax.r);
 function mobBoom(m) { // 파이어봄: 벽은 부수지 않는다
   const D = MOBS.bomber, near1 = near(m.x, m.z), y = (m.yy || 0) + 0.5; m.boomed = 1; m.hp = 0; m.deadT = 9; m.gone = 1; m.held = null; m.fly = null; Snd.play('boom', near1); Fx.burst(m.x, y, m.z, '#ffd24a', 34, 7); Fx.burst(m.x, y, m.z, '#ff5a2a', 26, 5); Fx.shake = Math.max(Fx.shake, 0.6 * near1);
   for (const s of mineUp()) { const d = dist2(s.x, s.z, m.x, m.z); if (d < D.blast && sees(m, s)) { s.inv = Math.min(s.inv, 0); harm(s, D.dmg, m.x, m.z, { fl: 14, up: 8, stun: D.stun, inv: 1 }); } }
-  if (isHost()) for (const o of G.mobs) if (o !== m && foeOk(o) && dist2(o.x, o.z, m.x, m.z) < D.blast) mobHurt(o, D.dmg, 0, 0, 2, m.by || '');
+  if (isHost()) for (const o of G.mobs) if (o !== m && foeOk(o) && dist2(o.x, o.z, m.x, m.z) < D.blast) mobHurt(o, D.dmg, 0, 0, 2, m.by || '', 2);
 }
 
 // ── 상태 바꾸기: 방장이 부르고, 다른 사람은 net.js의 follow가 같은 일을 한다 ──
 function setSt(m, st) { m.st = st; m.k = (m.k + 1) % 1000; onSt(m); }
-const SWING = new Set(['zombie', 'mummy', 'knight', 'mimic', 'golem', 'guardian']);
+const SWING = new Set(['zombie', 'mummy', 'knight', 'mimic', 'golem', 'guardian', 'gargoyle']);
 function onSt(m) {
   const D = MOBS[m.type], st = m.st, v = near(m.x, m.z), was = m.pv; m.stT = 0; m.pv = st; m.hitS = new Set(); m.mark = 0;
   if (st === ST.rest && SWING.has(m.type)) { m.swing = 0.35; Snd.play('swing', v); if (D.heavy) { Snd.play('thud', v); Fx.shake = Math.max(Fx.shake, 0.3 * v); const q = D.reach * 0.7; Fx.burst(m.x + Math.sin(m.yaw) * q, 0.2, m.z + Math.cos(m.yaw) * q, m.type === 'golem' ? '#e6fbff' : G.F.theme.floor[0], 16, 4); } return meleeHit(m, D.reach, D.arc ?? 0.1, D.dmg, D.hit || { kb: 4.5 }); }
@@ -59,6 +67,10 @@ function onSt(m) {
     case 'scarab': if (st === ST.carry) { m.grab = 0; const s = m.tgt; if (s && mine(s) && s.up && dist2(s.x, s.z, m.x, m.z) < 2.6 && s.inv <= 0) { harm(s, D.nab, m.x, m.z, { m, inv: 0.1 }); if (s.up) { nab(s, m, 'carry', 14); if (s === G.me) UI.toast('집게에 붙잡혔다! 때려서 벗어나자', 'bad'); } } } if (st === ST.rest && was === ST.carry) for (const s of mineUp()) if (s.nab?.m === m) { s.nab = null; fling(s, Math.sin(m.yaw), Math.cos(m.yaw), 6, 4.5, true); stunSkel(s, D.stun); } break;
     case 'bomber': if (st === ST.dash) { m.lit = 0.001; Snd.play('fuse', Math.max(0.25, v)); } break;
     case 'rocker': if (st === ST.rest && m.tgt) { Snd.play('swing', v); const t = m.tgt, d = dist2(m.x, m.z, t.x, t.z), T = 0.42 + d * 0.07; lob(m, t.x, t.z, T, 1.35, { k: 'rock', dmg: D.dmg, kb: 5, r: 0.45 }); } break;
+    case 'flash': if (st === ST.wind) Snd.play('charm', v * 0.7); if (st === ST.act) flashPop(m); break;
+    case 'toad': if (st === ST.wind) Snd.play('gasp', v * 0.5); if (st === ST.dash) Snd.play('squish', v); if (st === ST.b1) Snd.play('pop', v * 0.6); break;
+    case 'gargoyle': if (st === ST.cry || was === ST.cry) { Snd.play('push', v * 0.35); Fx.burst(m.x, 1, m.z, '#a8a2b4', 6, 1.6); } break;
+    case 'monk': if (st === ST.wind) Snd.play('fuse', v * 0.5); if (st === ST.rest && m.tgt) { Snd.play('swing', v); const t = m.tgt, d = dist2(m.x, m.z, t.x, t.z); lob(m, t.x, t.z, 0.5 + d * 0.07, 1.5, { k: 'wax', dmg: D.dmg, kb: 2, r: 0.4 }); } break;
     case 'screamer': if (st === ST.dash) Snd.play('scream', v); break;
     case 'eligan': if (st === ST.wind) Snd.play('roar', v * 0.6); if (st === ST.dash) Snd.play('swing', v); break;
     case 'guardian': if (st === ST.act) Snd.play('push', v * 0.4); break;
@@ -76,19 +88,21 @@ function rushHit(m, dmg, o, pad = 0.18) { // 돌진: 몸에 닿으면 한 번만
 }
 
 // ── 날아가는 것과 바닥에 남는 것 ──
-function lob(m, x, z, T, y0, o) { const x0 = m.x + Math.sin(m.yaw) * 0.4, z0 = m.z + Math.cos(m.yaw) * 0.4, g = 11; G.shots.push({ x: x0, y: y0, z: z0, vx: (x - x0) / T, vz: (z - z0) / T, vy: (0.7 - y0 + (g * T * T) / 2) / T, g, t: 0, life: 3, ...o }); }
+function lob(m, x, z, T, y0, o) { const x0 = m.x + Math.sin(m.yaw) * 0.4, z0 = m.z + Math.cos(m.yaw) * 0.4, g = 11; G.shots.push({ by: m, x: x0, y: y0, z: z0, vx: (x - x0) / T, vz: (z - z0) / T, vy: (0.7 - y0 + (g * T * T) / 2) / T, g, t: 0, life: 3, ...o }); }
 function addZone(o) { if (G.zones.length > 40) return; const z = { t: 0, tick: 0, ...o }; G.zones.push(z); return z; }
-const inBox = (F, x, z) => { const c = F.cellAt(x, z); return c < 0 || !F.valid[c] || F.bx[c].some((b) => b[4] !== 1 && x > b[0] && x < b[2] && z > b[1] && z < b[3]); };
+const inBox = (F, x, z, y = 0) => { const c = F.cellAt(x, z); return c < 0 || !F.valid[c] || F.bx[c].some((b) => (b[4] !== 1 || b[5]) && !(b[4] === 3 && y > 0.9) && x > b[0] && x < b[2] && z > b[1] && z < b[3]); };
 function stepShots(dt) {
   const F = G.F, V = G.V; for (const p of [...G.shots]) {
-    p.t += dt; p.vy -= p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; let end = p.t > p.life || p.y < 0.05 || p.y > WALLH + 1 || inBox(F, p.x, p.z);
+    p.t += dt; p.vy -= p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; let end = p.t > p.life || p.y < 0.05 || p.y > WALLH + 1 || inBox(F, p.x, p.z, p.y);
     if (!end) for (const s of mineUp()) if (dist2(s.x, s.z, p.x, p.z) < p.r + s.rad() * 0.8 && p.y > s.y - 0.15 && p.y < s.y + s.top() + 0.2 && harm(s, p.dmg, p.x - p.vx * 0.1, p.z - p.vz * 0.1, { kb: p.kb, fl: p.fl, up: p.up, stun: p.stun })) { end = true; break; }
-    if (end) { G.shots.splice(G.shots.indexOf(p), 1); if (p.m) V.g.remove(p.m); Snd.play(p.k === 'spear' ? 'hit' : 'thud', near(p.x, p.z) * 0.7); Fx.burst(p.x, Math.max(0.2, p.y), p.z, p.k === 'spear' ? '#dfe6ee' : '#8a8478', 10, 3); }
+    if (!end && F.line && p.by) for (const o of G.mobs) if (o !== p.by && foeOk(o) && o.st !== ST.hide && dist2(o.x, o.z, p.x, p.z) < MOBS[o.type].r + p.r * 0.5 && p.y > (o.yy || 0) + (MOBS[o.type].lo || 0) && p.y < (o.yy || 0) + mobTop(o)) { end = true; o.flash = 1; if (isHost()) { const g = o.aggro; mobHurt(o, p.dmg, p.vx * 0.03, p.vz * 0.03, 0, ''); o.aggro = g; } break; } // 좁은 길에서는 앞에 선 몬스터가 대신 맞는다
+    if (end) { G.shots.splice(G.shots.indexOf(p), 1); if (p.m) V.g.remove(p.m); Snd.play(p.k === 'spear' ? 'hit' : p.k === 'wax' ? 'squish' : 'thud', near(p.x, p.z) * 0.7); Fx.burst(p.x, Math.max(0.2, p.y), p.z, p.k === 'spear' ? '#dfe6ee' : p.k === 'wax' ? '#ffe9b0' : '#8a8478', 10, 3); if (p.k === 'wax') addZone({ k: 'wax', x: p.x, z: p.z, T: MOBS.monk.wax.last }); }
   }
   for (const q of [...G.zones]) {
     q.t += dt; const me = mineUp(), v = near(q.x, q.z);
     if (q.k === 'spore') { for (const s of me) if (dist2(s.x, s.z, q.x, q.z) < SPORE.r) { s.slw = Math.max(s.slw, SPORE.after); if (s === G.me) { if (!(s.hal > 0)) UI.toast('포자를 마셨다... 세상이 꿀렁거린다', 'bad'); s.hal = SPORE.after; } } }
     if (q.k === 'flame' && (q.tick -= dt) <= 0) { q.tick = 0.2; if (q.t > 0.45) for (const s of me) if (s.y < 0.9 && dist2(s.x, s.z, q.x, q.z) < MOBS.rider.flame.r + 0.1) { hurt(s, MOBS.rider.flame.dps * 0.2, s.legs() ? ['legL', 'legR'] : null, q.x, q.z); Snd.play('hurt', near(s.x, s.z) * 0.5); } }
+    if (q.k === 'wax') { const W = MOBS.monk.wax; q.tick -= dt; const hit = q.t < W.hot && q.tick <= 0; if (hit) q.tick = 0.25; for (const s of me) if (s.y < 0.3 && dist2(s.x, s.z, q.x, q.z) < W.r) { s.slw = Math.max(s.slw, 0.3); if (hit) { hurt(s, W.dps * 0.25, s.legs() ? ['legL', 'legR'] : null, q.x, q.z); Snd.play('hurt', near(s.x, s.z) * 0.5); } } }
     if (q.k === 'fist' && !q.done && q.t >= MOBS.lurker.wind) { q.done = 1; Snd.play('splash', v); Snd.play('thud', v); splash(q.x, q.z, 22); Fx.shake = Math.max(Fx.shake, 0.4 * v); const f = MOBS.lurker.fist; for (const s of me) if (dist2(s.x, s.z, q.x, q.z) < 0.95 + s.rad() * 0.6) harm(s, f.dmg, q.x, q.z, { stun: f.stun, fl: 4, up: 7 }); }
     if (q.t > q.T) { G.zones.splice(G.zones.indexOf(q), 1); if (q.m) V.g.remove(q.m); }
   }
@@ -99,6 +113,7 @@ function splash(x, z, n = 14) { for (let i = 0; i < n; i++) { const a = rnd(TAU)
 function mobFx(m, D, dt) {
   const T = (m.stT += dt), at = (q) => T >= q && T - dt < q, st = m.st, F = G.F, v = near(m.x, m.z), fx = Math.sin(m.yaw), fz = Math.cos(m.yaw); if (m.swing > 0) m.swing -= dt; if (m.bite > 0) m.bite -= dt; m.wv = st === ST.wind ? clamp(T / (D.wind || 0.5), 0, 1) : Math.max(0, (m.wv || 0) - dt * 6);
   let y = 0; if (m.type === 'spider') y = st === ST.hide ? WALLH - 1.24 : st === ST.act ? (WALLH - 1.24) * (1 - step01(T / 0.34) ** 2) : 0; if (m.type === 'mimic') y = m.sp > 0.4 ? Math.abs(Math.sin(m.t * 5.6)) * 0.62 : Math.max(0, (m.yy || 0) - dt * 3); if (m.type === 'imp' && st === ST.dash) y = Math.sin(step01(T / D.rush.t) * Math.PI) * 0.75; if (m.type === 'bomber' && st === ST.dash) y = Math.sin(step01(T / 0.5) * Math.PI) * 0.9;
+  if (m.type === 'toad' && m.sp > 0.3) y = Math.abs(Math.sin(m.t * 5)) * 0.42; if (m.type === 'flash' && m.sp > 0.3) y = Math.abs(Math.sin(m.t * 8)) * 0.2;
   if (!D.fly && !D.hover && F.bars.length) { const b = F.barNear(m.x, m.z, 0.7); if (b) y = Math.max(y, 0.62 * (1 - clamp((b[1] - 0.25) / 0.45, 0, 1))); } m.yy = y - (D.boss ? 0 : F.wade(m.x, m.z));
   if (D.heavy && m.sp > 0.6 && (m.foot = (m.foot || 0) + dt * m.sp) > 1.7) { m.foot = 0; Snd.play('thud', v * 0.8); Fx.shake = Math.max(Fx.shake, 0.1 * v); }
   if (m.lit > 0) m.lit += dt; if (m.stun > 0) return;
@@ -106,6 +121,9 @@ function mobFx(m, D, dt) {
     case 'bat': if (st === ST.dash) rushHit(m, D.dmg, { kb: 4 }, D.reach - D.r - 0.36); break;
     case 'ram': if (st === ST.dash) rushHit(m, D.dmg, { fl: D.rush.fl, up: D.rush.up, stun: D.rush.stun, wall: D.rush.wall }); break;
     case 'imp': if (st === ST.dash) rushHit(m, D.dmg, { kb: D.rush.kb }); break;
+    case 'flash': if (m.lamp > 0) m.lamp -= dt * 2.5; break;
+    case 'toad': m.tl = 0; if (st === ST.dash) { m.tl = Math.min(F.ray(m.x, m.z, fx, fz, D.reach), D.reach) * bump(T / 0.45); for (const s of mineUp()) { const dx = s.x - m.x, dz = s.z - m.z, al = dx * fx + dz * fz; if (m.hitS.has(s) || al < 0.3 || al > m.tl + 0.25 || Math.abs(dx * fz - dz * fx) > 0.16 + s.rad() || s.y > 0.95) continue; m.hitS.add(s); if (harm(s, D.dmg, m.x, m.z, { m, inv: 0.3 }) && s.up) { fling(s, -fx, -fz, clamp((al - 1) * 1.9, 1, 8), 3.6); if (s === G.me) UI.toast('혀에 낚였다! 두꺼비 쪽으로 끌려간다', 'bad'); } } }
+      if (st === ST.b1 && at(0.28)) { m.bite = 0.25; Snd.play('hit', v); meleeHit(m, 1.7, 0.1, D.bite, { kb: 4 }); } break;
     case 'bomber': if (!(m.lit > 0) && m.sp > 0.3 && (m.tk = (m.tk || 0) - dt) <= 0) { m.tk = 0.38; Snd.play('tick', v); } break;
     case 'golem': for (const s of mineUp()) if (dist2(s.x, s.z, m.x, m.z) < D.cold) s.cold = 0.2; break;
     case 'screamer': if (st === ST.dash) { if ((m.scr = (m.scr ?? rnd(2)) - dt) <= 0) { m.scr = rnd(1.5, 2.1); Snd.play('scream', v); } for (const s of mineUp()) { const dx = s.x - m.x, dz = s.z - m.z, d = Math.hypot(dx, dz) || 1e-3; if (d < D.reach + s.rad() && (dx * fx + dz * fz) / d > D.arc && touchY(m, s) && s.inv <= 0 && !s.nab) { m.swing = 0.3; if (harm(s, D.dmg, m.x, m.z, { m, inv: 1.4 }) && s.up) nab(s, m, 'bite', 0.9); } } } break;
@@ -127,7 +145,7 @@ function mobFx(m, D, dt) {
 // ── 방장의 생각 ──
 const goTo = (m, x, z, v) => { m.gx = x; m.gz = z; m.gv = v; };
 const turnTo = (m, t, dt, k = 7) => { m.yaw += angDiff(m.yaw, Math.atan2(t.x - m.x, t.z - m.z)) * (1 - Math.exp(-dt * k)); };
-function forward(m, v, dt) { const x = m.x + Math.sin(m.yaw) * v * dt, z = m.z + Math.cos(m.yaw) * v * dt; m.x = x; m.z = z; m.sp = v; m.ran = true; const r = MOBS[m.type].r; m.bump = G.F.collide(m, r, true) && dist2(m.x, m.z, x, z) > v * dt * 0.55; }
+function forward(m, v, dt) { const x = m.x + Math.sin(m.yaw) * v * dt, z = m.z + Math.cos(m.yaw) * v * dt; m.x = x; m.z = z; m.sp = v; m.ran = true; const r = MOBS[m.type].r; m.bump = G.F.collide(m, r, true) && dist2(m.x, m.z, x, z) > v * dt * 0.55; if (m.bump) { const p = G.F.propAt(x, z, r + 0.12); if (p) fire('prop', p.i, PROP.ram); } } // 돌진하던 몬스터는 소품을 들이받아 부순다
 function chase(m, t, v) { const F = G.F, c = F.cellAt(m.x, m.z), tc = F.cellAt(t.x, t.z); if (tc === c) return goTo(m, t.x, t.z, v); if (!t.dF) return; const n = F.next(c, t.dF); if (n !== c) n === tc ? goTo(m, t.x, t.z, v) : goTo(m, ...F.xz(n), v); }
 function goCell(m, tc, v) { const F = G.F, c = F.cellAt(m.x, m.z); if (m.hc !== tc || !(m.hcT > G.time)) { m.hc = tc; m.hcT = G.time + 1.5; m.hD = F.bfs(tc, (a, b) => F.valid[b] === 1, true); } if (c === tc) return true; const n = F.next(c, m.hD); if (n === c) return true; goTo(m, ...F.xz(n), v); return false; }
 const wetAt = (F, x, z, s = 2) => G.freeze <= 0 && F.arrAt(x, z) < G.lavaT + s;
@@ -180,7 +198,7 @@ const Brain = {
   mimic(m, D, dt, t, d) { melee(m, D, dt, t, d, D.sp); if (m.gv > 0.5 && Math.abs(Math.sin(m.t * 5.6)) < 0.25) m.gv *= 0.25; }, // 땅에 닿는 동안은 웅크린다
   scarab(m, D, dt) {
     const F = G.F, [hx, hz] = nestOf(m), mad = m.mad && G.sk.get(m.mad); if (m.madT > 0) m.madT -= dt;
-    if (m.st === ST.carry) { const s = m.tgt; if (!s || !s.up || (m.stT > 0.7 && dist2(s.x, s.z, m.x, m.z) > 2.6)) return setSt(m, ST.go); const ax = m.x + Math.sin(m.yaw) * 3.2, az = m.z + Math.cos(m.yaw) * 3.2, lava = wetAt(F, ax, az, 0) && F.cellAt(ax, az) >= 0; if (lava || m.stT > 11 || goCell(m, F.start < F.N * F.N ? F.start : F.id(F.rx, F.N - 1), D.sp)) { if (m.stT > 0.5) { setSt(m, ST.rest); m.mad = null; m.madT = 0; m.fg &= ~FG.rage; } } return; }
+    if (m.st === ST.carry) { const s = m.tgt; if (!s || !s.up || (m.stT > 0.7 && dist2(s.x, s.z, m.x, m.z) > 2.6)) return setSt(m, ST.go); const ax = m.x + Math.sin(m.yaw) * 3.2, az = m.z + Math.cos(m.yaw) * 3.2, lava = wetAt(F, ax, az, 0) && F.cellAt(ax, az) >= 0; if (lava || m.stT > 11 || goCell(m, F.start < F.N * F.M ? F.start : F.id(F.rx, F.M - 1), D.sp)) { if (m.stT > 0.5) { setSt(m, ST.rest); m.mad = null; m.madT = 0; m.fg &= ~FG.rage; } } return; }
     if (m.st === ST.rest) { if (m.stT > 0.7) setSt(m, ST.go); return; }
     if (mad && mad.up && m.madT > 0) { const d = dist2(mad.x, mad.z, m.x, m.z); m.tgt = mad; if (ready(m, mad, d, D.near) && !mad.nab) { m.yaw = Math.atan2(mad.x - m.x, mad.z - m.z); setSt(m, ST.carry); m.cd = 2; return; } return chase(m, mad, D.sp * 1.1); } m.tgt = null; m.fg &= ~FG.rage;
     if (m.load) { if (dist2(m.x, m.z, hx, hz) < 0.9) { bugDrop(m, hx + rnd(-0.7, 0.7), hz + rnd(-0.7, 0.7)); return; } if (goCell(m, F.cellAt(hx, hz), D.sp * 0.8)) goTo(m, hx, hz, D.sp * 0.8); return; }
@@ -194,6 +212,21 @@ const Brain = {
   rocker(m, D, dt, t, d) {
     if (m.st === ST.wind) { if (t) turnTo(m, t, dt, 9); if (m.stT >= D.wind) { setSt(m, ST.rest); m.cd = rnd(...D.cd); } return; } if (m.st === ST.rest) { if (m.stT > 0.3) setSt(m, ST.go); return; }
     if (!t) return wander(m, D.sp * 0.4, dt); if (ready(m, t, d, D.near)) return setSt(m, ST.wind); if (d > 5.5 || !sees(m, t)) chase(m, t, D.sp); else turnTo(m, t, dt);
+  },
+  flash(m, D, dt, t, d) { // 다가와 빛을 모았다가 번쩍이고 달아난다
+    if (m.st === ST.wind) { if (t) turnTo(m, t, dt, 8); if (m.stT >= D.wind) { setSt(m, ST.act); m.cd = rnd(...D.cd); } return; } if (m.st === ST.act) { if (m.stT > 0.45) setSt(m, ST.flee); return; } if (m.st === ST.flee) { if (t) flee(m, t, D.sp * 1.25); if (m.stT > 2.4) setSt(m, ST.go); return; }
+    if (!t) return wander(m, D.sp * 0.4, dt); if (ready(m, t, d, D.near)) return setSt(m, ST.wind); if (d > D.near * 0.7 || !sees(m, t)) chase(m, t, D.sp); else turnTo(m, t, dt);
+  },
+  toad(m, D, dt, t, d) { // 멀면 혀로 낚아채고 가까우면 문다
+    m.tc = (m.tc ?? 0.6) - dt; if (m.st === ST.wind) { if (t && m.stT < D.wind - 0.25) turnTo(m, t, dt, 8); if (m.stT >= D.wind) setSt(m, ST.dash); return; } if (m.st === ST.dash) { if (m.stT > 0.45) { setSt(m, ST.rest); m.cd = 0.25; } return; } if (m.st === ST.rest) { if (m.stT > 0.3) setSt(m, ST.go); return; } if (m.st === ST.b1) { if (m.stT > 0.5) setSt(m, ST.go); return; }
+    if (!t) return wander(m, D.sp * 0.4, dt); if (ready(m, t, d, 1.6)) { m.yaw = Math.atan2(t.x - m.x, t.z - m.z); m.cd = rnd(...D.cd); return setSt(m, ST.b1); } if (m.tc <= 0 && d > 1.9 && d < D.near && sees(m, t)) { m.tc = D.cool; return setSt(m, ST.wind); } if (d > 1.3) chase(m, t, D.sp); else turnTo(m, t, dt);
+  },
+  gargoyle(m, D, dt, t, d) { // 누가 보고 있으면 돌이 되고, 눈을 떼면 달려든다
+    m.eye = watched(m) ? 0.2 : (m.eye || 0) - dt; if (m.eye > 0) { if (m.st !== ST.cry) setSt(m, ST.cry); return; } if (m.st === ST.cry) { setSt(m, ST.go); m.cd = Math.max(m.cd, 0.3); } melee(m, D, dt, t, d, D.sp);
+  },
+  monk(m, D, dt, t, d) { // 촛농을 던지고 거리를 둔다
+    if (m.st === ST.wind) { if (t) turnTo(m, t, dt, 9); if (m.stT >= D.wind) { setSt(m, ST.rest); m.cd = rnd(...D.cd); } return; } if (m.st === ST.rest) { if (m.stT > 0.35) setSt(m, ST.go); return; }
+    if (!t) return wander(m, D.sp * 0.4, dt); if (ready(m, t, d, D.near)) return setSt(m, ST.wind); if (d < 3) flee(m, t, D.sp); else if (d > 6 || !sees(m, t)) chase(m, t, D.sp); else turnTo(m, t, dt);
   },
   screamer(m, D, dt) { // 앞만 보고 달린다. 막혀야 돈다
     const F = G.F, c = F.cellAt(m.x, m.z), open = (d) => { const n = F.nb(c, d); return F.has(c, d) && F.valid[n] === 1 && !F.blockAt(c, d) && !wetAt(F, ...F.xz(n), 0.5); }; if (m.st === ST.rest) { const [x, z] = F.xz(F.nb(c, m.dir)); turnTo(m, { x, z }, dt, 9); if (m.stT > 0.55) setSt(m, ST.dash); return; }
@@ -252,7 +285,7 @@ function stepBody(m, D, dt, H, ps) {
 }
 function flyMob(m, D, dt, H) {
   const f = m.fly, F = G.F, r = Math.min(D.r, 0.6), v = near(m.x, m.z), x = (m.x += f.vx * dt), z = (m.z += f.vz * dt), end = () => { m.fly = null; m.tx = m.x; m.tz = m.z; m.yy = -F.wade(m.x, m.z); }; f.t += dt; f.vy -= TOSS.g * dt; m.yy += f.vy * dt; m.sp = 5; m.wv = 0.5; if (m.lit > 0) { m.lit += dt; if (H && m.lit >= D.fuse) return fire('boomb', m.i); }
-  if (F.collide(m, r, true)) { const nx = m.x - x, nz = m.z - z, l = Math.hypot(nx, nz), d = l > 1e-4 ? (f.vx * nx + f.vz * nz) / (l * l) : 0; if (d < 0) { const sp = -d * l; const b = 1.55 * (1 - (F.soft || 0) * 0.7); f.vx -= d * nx * b; f.vz -= d * nz * b; if (sp > 3) { Snd.play('hit', v); Fx.burst(m.x, m.yy + D.mid, m.z, '#fff', 7, 3); m.rig?.eyes.kick(rnd(-9, 9), rnd(-9, 9)); m.flash = 0.7; if (H && !m.corpse && f.hard && f.n++ < 3 && m.type !== 'bomber') { mobHurt(m, TOSS.wall, 0, 0, 0, m.by); if (m.hp <= 0) return; } } } }
+  if (F.collide(m, r, true)) { const nx = m.x - x, nz = m.z - z, l = Math.hypot(nx, nz), d = l > 1e-4 ? (f.vx * nx + f.vz * nz) / (l * l) : 0; if (d < 0) { const sp = -d * l; const b = 1.55 * (1 - (F.soft || 0) * 0.7), p = H && sp > 4 && F.propAt(x, z, r + 0.12); if (p) fire('prop', p.i, PROP.toss); f.vx -= d * nx * b; f.vz -= d * nz * b; if (sp > 3) { Snd.play('hit', v); Fx.burst(m.x, m.yy + D.mid, m.z, '#fff', 7, 3); m.rig?.eyes.kick(rnd(-9, 9), rnd(-9, 9)); m.flash = 0.7; if (H && !m.corpse && f.hard && f.n++ < 3 && m.type !== 'bomber') { mobHurt(m, TOSS.wall, 0, 0, 0, m.by); if (m.hp <= 0) return; } } } }
   if (m.yy + D.h * 0.7 > WALLH) { m.yy = WALLH - D.h * 0.7; f.vy = Math.min(f.vy, -f.vy * 0.3); }
   const sp = Math.hypot(f.vx, f.vz); if (f.hard && sp > 2.5) for (const o of G.mobs) if (o !== m && foeOk(o) && o.st !== ST.hide && !f.hit.has(o)) {
     const O = MOBS[o.type], dx = o.x - m.x, dz = o.z - m.z, d = Math.hypot(dx, dz) || 1e-3, y0 = (o.yy || 0) + (O.lo || 0); if (d > r + O.r + 0.12 || m.yy > y0 + mobTop(o) || m.yy + D.h < y0) continue; f.hit.add(o); o.flash = 1; Snd.play('hit', v); Snd.play('thud', v * 0.7); Fx.burst((m.x + o.x) / 2, m.yy + D.mid, (m.z + o.z) / 2, '#fff', 12, 4); Fx.shake = Math.max(Fx.shake, 0.2 * v); const nx = dx / d, nz = dz / d; f.vx = f.vx * 0.35 - nx * sp * 0.3; f.vz = f.vz * 0.35 - nz * sp * 0.3;
@@ -260,12 +293,13 @@ function flyMob(m, D, dt, H) {
   }
   const y0 = -F.wade(m.x, m.z); if (m.yy <= y0) { m.yy = y0;
     if (H && !m.corpse && G.freeze <= 0 && F.lavaH(m.x, m.z, G.lavaT) > 0.05) { Fx.burst(m.x, 0.6, m.z, '#ff8a2c', 26, 5); return killMob(m, m.by); }
-    if (f.vy < -2.6) { if (!f.land) { f.land = true; if (m.corpse) m.flash = 0.4; else if (m.type === 'bomber') { if (!(m.lit > 0)) { m.lit = 0.35; Snd.play('fuse', v); } } else if (H && f.hard) { mobHurt(m, TOSS.land, 0, 0, 0, m.by); if (m.hp <= 0) return; } } f.vy *= -TOSS.bounce; f.vx *= 0.78; f.vz *= 0.78; Snd.play('thud', v * 0.8); Fx.burst(m.x, 0.2, m.z, F.theme.floor[0], 9, 2.6); }
+    if (f.vy < -2.6) { if (!f.land) { f.land = true; if (m.type === 'flash' && f.hard && !m.corpse) flashPop(m, true); if (m.corpse) m.flash = 0.4; else if (m.type === 'bomber') { if (!(m.lit > 0)) { m.lit = 0.35; Snd.play('fuse', v); } } else if (H && f.hard) { mobHurt(m, TOSS.land, 0, 0, 0, m.by); if (m.hp <= 0) return; } } f.vy *= -TOSS.bounce; f.vx *= 0.78; f.vz *= 0.78; Snd.play('thud', v * 0.8); Fx.burst(m.x, 0.2, m.z, F.theme.floor[0], 9, 2.6); }
     else { f.vy = 0; f.g += dt; const k = Math.exp(-dt * 3.4); f.vx *= k; f.vz *= k; }
   }
   if (f.g > FLING.roll || f.t > 4) end();
 }
 
+const crowdOn = (s) => G.mobs.reduce((n, o) => n + (o.hp > 0 && !o.dormant && o.tgt === s ? 1 : 0), 0); // 지금 이 해골에게 덤비는 몬스터 수
 let mobTick = 0;
 function stepMobs(dt, H) {
   const F = G.F, ps = [...G.sk.values()].filter((s) => s.up); mobTick -= dt; const think = mobTick <= 0; if (think) { mobTick = 0.4; if (H) for (const s of ps) s.dF = F.bfs(F.cellAt(s.x, s.z), (a, b) => F.valid[b] === 1, true); }
@@ -277,9 +311,9 @@ function stepMobs(dt, H) {
     if (m.stun > 0) { m.stun -= dt; if (m.lit > 0) { m.lit += dt; if (H && m.lit >= D.fuse) { fire('boomb', m.i); continue; } } if (H && F.lavaH(m.x, m.z, G.lavaT) <= 0.6) { m.sp = 0; m.wv = 0; m.yy = -F.wade(m.x, m.z); continue; } }
     if (!H) { const far = dist2(m.x, m.z, m.tx, m.tz) > 3.5, k = far ? 1 : 1 - Math.exp(-dt * 11), ox = m.x, oz = m.z; m.x = lerp(m.x, m.tx, k); m.z = lerp(m.z, m.tz, k); m.sp = far ? 0 : Math.hypot(m.x - ox, m.z - oz) / Math.max(dt, 1e-3); m.yaw += angDiff(m.yaw, m.tyaw || 0) * k; mobFx(m, D, dt); continue; }
     const c = F.cellAt(m.x, m.z); if (F.lavaH(m.x, m.z, G.lavaT) > (D.fly || D.hover || D.boss ? 1.7 : 0.6) && G.freeze <= 0) { if (m.load) bugDrop(m); m.hp = 0; Fx.burst(m.x, 0.8, m.z, '#ff8a2c', 14, 4); continue; }
-    if (think && D.see) { m.aggro -= 0.4; let b = null, bd = m.aggro > 0 ? Math.max(9, D.see + 4) : D.see + 0.4; for (const s of ps) { if (s.hide > 0 || s.nab?.k === 'drown') continue; const d = s.dF?.[c] ?? INF; if (d < bd && !F.inRest(F.cellAt(s.x, s.z))) { bd = d; b = s; } } if (m.type !== 'scarab' && m.type !== 'imp') { if (b && !m.tgt && m.st !== ST.hide) Snd.play('pop', near(m.x, m.z) * 0.6); if (b || ![ST.wind, ST.act, ST.b1, ST.b2, ST.b3].includes(m.st)) m.tgt = b; } if (b) m.aggro = Math.max(m.aggro, 2); }
+    if (think && D.see) { m.aggro -= 0.4; let b = null, bd = m.aggro > 0 ? Math.max(9, D.see + 4) : D.see + 0.4; for (const s of ps) { if (s.hide > 0 || s.nab?.k === 'drown') continue; const d = s.dF?.[c] ?? INF; if (d < bd && !F.inRest(F.cellAt(s.x, s.z)) && !(F.line && m.tgt !== s && !(m.aggro > 0) && !D.boss && crowdOn(s) >= LINE.gang)) { bd = d; b = s; } } if (m.type !== 'scarab' && m.type !== 'imp') { if (b && !m.tgt && m.st !== ST.hide) Snd.play('pop', near(m.x, m.z) * 0.6); if (b || ![ST.wind, ST.act, ST.b1, ST.b2, ST.b3].includes(m.st)) m.tgt = b; } if (b) m.aggro = Math.max(m.aggro, 2); }
     if (m.tgt && !m.tgt.up) m.tgt = null; m.cd -= dt; m.gv = 0; m.sp = 0; m.ran = false; const t = m.tgt, d = t ? dist2(m.x, m.z, t.x, t.z) : 99; Brain[m.type](m, D, dt, t, d); if (m.hp <= 0) continue;
-    if (!m.ran) { const dx = m.gx - m.x, dz = m.gz - m.z, q = Math.hypot(dx, dz); let v = m.gv; if (m.flinch > 0) { m.flinch -= dt; v = 0; } if (G.webs.length && inWeb(m.x, m.z)) v *= COB.slow; if (v && q > 0.05) { const s = Math.min(q, v * dt); m.x += (dx / q) * s; m.z += (dz / q) * s; m.sp = v; m.yaw += angDiff(m.yaw, Math.atan2(dx, dz)) * (1 - Math.exp(-dt * 9)); } }
+    if (!m.ran) { const dx = m.gx - m.x, dz = m.gz - m.z, q = Math.hypot(dx, dz); let v = m.gv; if (m.flinch > 0) { m.flinch -= dt; v = 0; } if (G.webs.length && inWeb(m.x, m.z)) v *= COB.slow; if (G.zones.length && !D.fly && m.type !== 'monk' && inWax(m.x, m.z)) v *= SLOW; if (v && q > 0.05) { const s = Math.min(q, v * dt); m.x += (dx / q) * s; m.z += (dz / q) * s; m.sp = v; m.yaw += angDiff(m.yaw, Math.atan2(dx, dz)) * (1 - Math.exp(-dt * 9)); } }
     if (m.st !== ST.hide && !(m.fg & FG.hid)) { for (const o of G.mobs) if (o !== m && foeOk(o) && o.st !== ST.hide) { const O = MOBS[o.type], R = (D.r + O.r) * 0.9, ex = m.x - o.x, ez = m.z - o.z, e = Math.hypot(ex, ez); if (e < R && e > 0.01 && !!D.fly === !!O.fly) { const k = (R - e) * (O.size / (O.size + D.size)) * 0.6; m.x += (ex / e) * k; m.z += (ez / e) * k; } }
       if (D.size <= 170 && m.st !== ST.dash) for (const s of ps) if (touchY(m, s, -0.1) && !s.nab) { const R = D.r + s.rad() * 0.75, ex = m.x - s.x, ez = m.z - s.z, e = Math.hypot(ex, ez); if (e < R && e > 0.01) { const k = (R - e) * (D.size > 130 ? 0.25 : 0.4); m.x += (ex / e) * k; m.z += (ez / e) * k; } } }
     F.collide(m, D.r, true); trapMob(m, D, dt); if (m.hp > 0) mobFx(m, D, dt);
@@ -292,11 +326,11 @@ function trapMob(m, D, dt) { // 함정은 몬스터도 다친다. 미라는 다�
 }
 
 // ── 그리기 ──
-const FAKE = ['zombie', 'shroom', 'bat', 'mummy', 'knight', 'imp', 'ram', 'rocker', 'bomber', 'scarab', 'spider'];
+const FAKE = ['zombie', 'shroom', 'bat', 'mummy', 'knight', 'imp', 'ram', 'rocker', 'bomber', 'scarab', 'spider', 'flash', 'toad', 'gargoyle', 'monk'];
 const fakeOf = (o, not) => { if (!o.fake) { const l = FAKE.filter((k) => k !== not); o.fake = mobRig(pick(l)); G.V.g.add(o.fake.g); } return o.fake; }; // 환각에 걸린 동안 대신 보이는 모습
 function drawMobs(dt, t) {
   const hal = G.me.hal > 0 && G.me.up; for (const m of G.mobs) {
-    const D = MOBS[m.type], R = m.rig, g = R.g; if (m.fake && !(hal && m.i % 3)) m.fake.g.visible = false; if (m.dormant) { g.visible = false; continue; }
+    const D = MOBS[m.type], R = m.rig, g = R.g; if (m.fake && !(hal && m.i % 3)) m.fake.g.visible = false; if (m.dormant || (!m.held && dist2(m.x, m.z, cam.position.x, cam.position.z) > 46)) { g.visible = false; if (m.fake) m.fake.g.visible = false; continue; } // 안개(40m) 너머는 그리지 않는다
     if (m.hp <= 0 && (m.gone || !m.corpse)) { g.visible = false; if (m.fake) m.fake.g.visible = false; continue; } const C = m.hp <= 0; if (C && m.fake) m.fake.g.visible = false;
     // 구르기: 나는 동안 몸통 가운데를 축으로 돌고, 떨어지면 쭉 뻗어 누웠다가 정신이 들면 일어난다
     if (m.fly) m.tum = (m.tum || 0) + dt * (m.fly.g > 0 ? 3 : 4 + Math.hypot(m.fly.vx, m.fly.vz) * 0.7) * (m.fly.hard ? 1 : C ? 0.45 : 0); else if (m.tum || C) { if (m.held) m.tum = 0; m.tum = Math.atan2(Math.sin(m.tum), Math.cos(m.tum)); const lay = C || (m.lay && m.stun > 0.4), to = lay ? (m.tum >= 0 ? 1.5 : -1.5) : 0; m.tum = lerp(m.tum, to, 1 - Math.exp(-dt * 9)); if (!lay && Math.abs(m.tum) < 0.02) m.tum = m.lay = 0; } const tu = m.tum || 0, ts = Math.sin(tu), mid = D.mid, cy = (m.yy || 0) + (tu ? lerp(mid, Math.min(mid, D.r * 0.8), Math.abs(ts)) : mid);
@@ -313,8 +347,9 @@ function drawBeam(m, R, t) { // 메지션의 마법진과 광선
   R.ring.visible = on && m.stT < b.warm + b.last; R.ray.visible = on && m.beam > 0; if (R.ring.visible) { const k = clamp(m.stT / b.warm, 0, 1); R.ring.position.set(0, 1.1, 1.25); R.ring.scale.setScalar(k * (1 + Math.sin(t * 20) * 0.04)); R.ring.rotation.z = t * (2 + k * 7); if (k < 1 && Math.random() < 0.5) { const a = rnd(TAU), x = m.x + Math.sin(m.yaw) * 1.25, z = m.z + Math.cos(m.yaw) * 1.25; Fx.one(x + Math.cos(m.yaw) * Math.cos(a), 1.1 + Math.sin(a), z - Math.sin(m.yaw) * Math.cos(a), '#ff8fe0', -Math.cos(m.yaw) * Math.cos(a) * 2.4, -Math.sin(a) * 2.4, Math.sin(m.yaw) * Math.cos(a) * 2.4, 0.4, 0.06, 0); } }
   if (R.ray.visible) { const w = b.w * (0.85 + Math.sin(t * 60) * 0.15), L = Math.max(0.3, m.beam - 1.25); R.ray.position.set(0, 1.1, 1.25); R.ray.scale.set(w, w, L); Fx.one(m.x + Math.sin(m.yaw) * m.beam, 1.1, m.z + Math.cos(m.yaw) * m.beam, pick(['#ffffff', '#ff5ad0']), rnd(-3, 3), rnd(-1, 4), rnd(-3, 3), 0.35, 0.09, 6); }
 }
-const SHOT = { rock: () => mesh([['l', '#8a8078', [0, 0, 0], [0.22, 0.19, 0.2]]]), boulder: () => mesh([['l', '#8a8478', [0, 0, 0], [0.42, 0.36, 0.4]], ['l', '#5f8f3e', [0.1, 0.24, 0], [0.26, 0.12, 0.24]]]), spear: () => mesh([['c', '#8a8794', [0, 0, 0], [0.035, 1.6, 0.035], [Math.PI / 2, 0, 0]], ['k', '#dfe6ee', [0, 0, 0.95], [0.1, 0.36, 0.05], [Math.PI / 2, 0, 0]], ['s', '#3fe07a', [0, 0, 0.72], 0.08]]) };
+const SHOT = { wax: () => mesh([['l', '#ffe9b0', [0, 0, 0], [0.2, 0.17, 0.2]], ['s', '#ffb04a', [0, 0.06, 0], [0.13, 0.13, 0.13]]], Mat.glow), rock: () => mesh([['l', '#8a8078', [0, 0, 0], [0.22, 0.19, 0.2]]]), boulder: () => mesh([['l', '#8a8478', [0, 0, 0], [0.42, 0.36, 0.4]], ['l', '#5f8f3e', [0.1, 0.24, 0], [0.26, 0.12, 0.24]]]), spear: () => mesh([['c', '#8a8794', [0, 0, 0], [0.035, 1.6, 0.035], [Math.PI / 2, 0, 0]], ['k', '#dfe6ee', [0, 0, 0.95], [0.1, 0.36, 0.05], [Math.PI / 2, 0, 0]], ['s', '#3fe07a', [0, 0, 0.72], 0.08]]) };
 const ZONE = {
+  wax: () => mesh([['l', '#fff0cc', [0, 0.02, 0], [1.2, 0.07, 1.1]], ...[0, 1, 2, 3, 4, 5].map((i) => ['l', i % 2 ? '#ffe3a8' : '#fff6e0', [Math.sin(i * 1.05) * 0.85, 0.02, Math.cos(i * 1.05) * 0.85], [0.42, 0.06, 0.38]])], Mat.toon, false),
   spore: () => mesh(Array.from({ length: 26 }, (_, i) => { const a = i * 2.4, q = Math.sqrt((i + 0.5) / 26) * SPORE.r * 0.86; return ['l', ['#e79be8', '#b86fd1', '#ffd0f4'][i % 3], [Math.sin(a) * q, 0.55 + (i % 4) * 0.42, Math.cos(a) * q], 0.62 + (i % 3) * 0.16, [i, i, 0]]; }), Mat.puff, false),
   flame: () => grp(...[[0, 0, 1.5], [0.7, 0.2, 1.1], [-0.6, 0.4, 1.2], [0.1, -0.75, 1.05], [-0.45, -0.5, 0.9], [0.5, 0.75, 0.9]].map(([x, z, s]) => { const m = mesh(flameList('#3fe07a', '#d8ffe0', s), Mat.glow, false); m.position.set(x, 0.12, z); return m; }), mesh([['c', '#1f7a44', [0, 0.02, 0], [1.25, 0.03, 1.25]]], Mat.glow, false)),
   fist: () => grp(mesh([1, 0.72, 0.44].map((r, i) => ['t', i % 2 ? '#d8fff0' : '#7fc9a4', [0, 0.03, 0], [r, r, 0.12], [Math.PI / 2, 0, 0]]), Mat.glow, false), mesh([['q', '#4c7a34', [0, 1.1, 0], [0.52, 2.6, 0.52]], ['l', '#5f8f3e', [0, 2.75, 0], [0.82, 0.72, 0.78]], ...[-0.45, -0.15, 0.15, 0.45].map((x) => ['l', '#7bab4f', [x, 3.1, 0.45], [0.2, 0.26, 0.24]]), ...Array.from({ length: 14 }, (_, i) => ['l', ['#5f8f3e', '#4c7a34', '#7bab4f'][i % 3], [Math.sin(i * 2) * 0.48, 0.3 + i * 0.15, Math.cos(i * 2) * 0.48], [0.22, 0.16, 0.2], [i, i, 0]])])),
@@ -324,6 +359,7 @@ function drawShots(dt, t) {
   for (const q of G.zones) {
     if (!q.m) { q.m = ZONE[q.k](); q.m.position.set(q.x, 0, q.z); V.g.add(q.m); } const out = clamp((q.T - q.t) * 1.6, 0.01, 1), inn = clamp(q.t * 2.6, 0.05, 1);
     if (q.k === 'spore') { q.m.scale.set(inn, Math.max(0.05, inn * out), inn); q.m.rotation.y = t * 0.18; if (Math.random() < 0.5) { const a = rnd(TAU), r = rnd(SPORE.r); Fx.one(q.x + Math.sin(a) * r, rnd(0.2, 2), q.z + Math.cos(a) * r, pick(['#ffd0f4', '#fff36b', '#9dffb0']), rnd(-0.3, 0.3), rnd(0, 0.4), rnd(-0.3, 0.3), 1.2, 0.06, 0); } }
+    if (q.k === 'wax') { const k = Math.min(1, q.t * 6) * out; q.m.scale.set(k, 1, k); if (q.t < MOBS.monk.wax.hot && Math.random() < 0.5) Fx.one(q.x + rnd(-0.9, 0.9), 0.12, q.z + rnd(-0.9, 0.9), pick(['#ffb04a', '#ffe9b0']), 0, rnd(0.6, 1.6), 0, 0.5, 0.06, 0); }
     if (q.k === 'flame') { const k = inn * out; q.m.children.forEach((c, i) => { if (i < 6) c.scale.set(k, k * (1 + Math.sin(t * 13 + i * 2) * 0.22), k); else c.scale.set(k, 1, k); }); if (Math.random() < 0.4) Fx.one(q.x + rnd(-1, 1), 0.4, q.z + rnd(-1, 1), '#9dffb0', 0, rnd(1, 2.4), 0, 0.6, 0.06, -0.5); }
     if (q.k === 'fist') { const w = MOBS.lurker.wind, u = q.t - w, [r, f] = q.m.children; r.scale.setScalar(0.5 + ((q.t * 1.8) % 1) * 0.7); r.visible = u < 0.2; f.visible = u > 0; f.position.y = u < 0.12 ? lerp(-3.4, 0, u / 0.12) : u < 0.5 ? 0 : lerp(0, -3.8, clamp((u - 0.5) / 0.4, 0, 1)); f.rotation.y = 0.4; }
   }

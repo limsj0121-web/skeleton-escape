@@ -1,5 +1,5 @@
 // ───────── 게임 데이터: 밸런스와 콘텐츠는 여기만 고치면 된다 ─────────
-const FLOORS = 15;
+const FLOORS = 20, RAMP = 15; // RAMP: 층에 따라 변하는 지도 수치(뼈 화살표, 막다른 길)가 끝값에 닿는 층
 const CS = 5, WALLH = 3.6;               // 한 칸 크기, 천장 높이(m)
 const BAGW = 6, BAGH = 5;
 const COLORS = ['#ff7a59', '#4fc3f7', '#ffd24a', '#b98cff'];
@@ -9,14 +9,17 @@ const CNAMES = ['당근', '하늘', '병아리', '포도'];
 const TIERS = [
   { size: 11, mobs: 1 },
   { size: 13, mobs: 3, say: '6층부터는 새로운 구역이다. 엘리트 몬스터가 돌아다닌다!' },
-  { size: 15, mobs: 5, say: '11층, 마지막 구역이다. 가장 넓고 가장 험하다!' },
+  { size: 15, mobs: 5, say: '11층부터는 더 넓고 더 험하다!' },
+  { size: 16, mobs: 7, say: '여기부터 공허층이다. 온갖 몬스터가 뒤섞여 있다!' },
 ];
 const NP_SIZE = [0, 0, 1, 1, 2];         // 인원수(0~4명)마다 한 변에 더하는 칸
 const BOSS_EVERY = 5, isBoss = (floor) => floor % BOSS_EVERY === 0; // 5의 배수 층은 보스 층: 늘 같은 지도, 종 세 개
-const BOSS_SIZE = { 5: 14, 10: 16, 15: 18 }; // 보스 층은 인원과 상관없이 고정된 넓이
+const BOSS_SIZE = { 5: 14, 10: 16, 15: 18, 20: 18 }; // 보스 층은 인원과 상관없이 고정된 넓이
+// 공허층의 한 줄, 한 열 길: len 칸 수(혼자일 때), np 한 명 늘 때마다 더하는 칸, mobs 칸마다 몬스터 수, max 상한, gang 한 사람에게 한꺼번에 덤비는 수(나머지는 어슬렁거린다. 때리면 덤빈다), chests 상자 수, gift 문에서 가까운 상자부터 꼭 들어 있는 돌파 도구, pace 20층이 이 길일 때 용암 빠르기, v 이 빠르기(m/s)로만 나아가도 용암보다 먼저 나갈 수 있게 맞춘다
+const LINE = { len: 24, np: 2, mobs: 2.2, max: 60, gang: 3, chests: 7, gift: ['cloak', 'bomb', 'bolt'], pace: 0.42, v: 1.5 }, BLAST = { v: 1.5, mobs: 0.7 }; // BLAST(20층): v 종 셋을 울리고 나가는 빠르기의 기준, mobs 미로일 때 마릿수에 곱하는 배율(보스가 둘이라서). 한 줄 길은 줄이지 않는다
 // 용암이 퍼지는 빠르기: pace는 층마다의 기준(버전 1에서 잰 값. 5층과 10층은 종을 치러 돌아다닐 몫만큼 늦췄다), mul은 거기에 곱하는 배율, boss는 보스 층 배율
 const BELL = { at: [0.3, 0.58, 0.85], side: 6, sign: 5 }; // 보스 층의 종 세 개: 출구까지 가는 길의 어디쯤에, 길에서 몇 칸 벗어나 둘지. 다 울리고도 용암보다 먼저 나갈 수 있어야 한다. sign: 화살표 사이의 최소 칸
-const LAVA = { pace: [0.216, 0.28, 0.29, 0.3, 0.231, 0.35, 0.36, 0.37, 0.38, 0.231, 0.48, 0.5, 0.53, 0.57, 0.231], mul: 2, boss: 1.6 };
+const LAVA = { pace: [0.216, 0.28, 0.29, 0.3, 0.231, 0.35, 0.36, 0.37, 0.38, 0.231, 0.48, 0.5, 0.53, 0.57, 0.231, 0.58, 0.59, 0.6, 0.62, 0.231], mul: 2, boss: 1.6 };
 const DOOR_SLACK = 18; // 휴식터 문을 나선 뒤 출구까지 달아날 여유가 적어도 이만큼(초)은 되게 용암을 맞춘다
 const SIGNS = [0.21, 0.1];              // 갈림길에 뼈 화살표가 있을 확률: 첫 층, 마지막 층
 const CHEST = { more: 0.45 }; // 상자에 물건이 하나 더 들어 있을 확률
@@ -32,7 +35,7 @@ const SPIKE = { dmg: 26, half: 2.3, mob: 12 }, CRACK = { dmg: 7, every: 0.45, sh
 const UP = { max: 10, dmg: 0.12 };
 
 // 테마를 추가하려면 이 배열에 한 줄 더 넣으면 된다. tier 구간(0: 1~5층, 1: 6~10층, 2: 11~14층) 안에서 순서가 판마다 섞인다.
-// block: 길을 막는 구조물(칼을 인원수-1개 지급), slip: 미끄러움, spikes: 가시 칸 비율, cracks: 달아오르는 균열, hurdle: 길목에 놓인 문턱 비율, spring: 점프 버섯
+// block: 길을 막는 구조물(칼을 인원수-1개 지급), slip: 미끄러움, spikes: 가시 칸 비율, cracks: 달아오르는 균열, hurdle: 길목에 놓인 문턱 비율, spring: 점프 버섯, props: [부술 수 있는 소품(PROP), 놓일 칸의 비율]
 const THEMES = [
   { id: 'jail', tier: 0, n: '뼈무덤 감옥', wall: ['#8d7fae', '#7b6c9c', '#9c90bb'], floor: ['#6a5c86', '#5f5179'], trim: '#5a4b78', ceil: '#3e3258', fog: '#2c2142', torch: '#ffab4a', sky: '#b9a4e8', mobs: ['bat', 'bat', 'zombie', 'spider'], hurdle: 0.1, tip: '박쥐는 물기 전에 뒤로 젖힌다. 천장도 가끔 올려다보자.' },
   { id: 'vine', tier: 0, n: '덩굴 온실', wall: ['#86a873', '#769a68', '#98b783'], floor: ['#6f8a4e', '#7b9657'], trim: '#5b4a35', ceil: '#2f4d38', fog: '#1f4031', torch: '#fff3c4', sky: '#c9f0b0', mobs: ['shroom', 'bat', 'scarab', 'spider'], block: 'vine', tip: '덩굴이 길을 막는다. 칼로 베거나 손으로 뜯자. 가끔 쓸 만한 줄기가 나온다.' },
@@ -40,6 +43,8 @@ const THEMES = [
   { id: 'ice', tier: 1, n: '얼음 저장고', wall: ['#a9d8ee', '#93c8e4', '#c2e6f5'], floor: ['#c9e9f4', '#b6deee'], trim: '#6ea3c4', ceil: '#4f7f9f', fog: '#4b7c9e', torch: '#8fe9ff', sky: '#eafaff', mobs: ['imp', 'imp', 'bat', 'ram', 'rocker'], slip: true, hurdle: 0.05, tip: '바닥이 미끄럽다. 뼈는 원래 미끄럽다.' },
   { id: 'mush', tier: 0, n: '버섯 동굴', wall: ['#a9628e', '#97557f', '#bb749e'], floor: ['#6b4470', '#774c7a'], trim: '#4d2f56', ceil: '#3c2146', fog: '#3a1d47', torch: '#7dffd0', sky: '#ffb8e6', mobs: ['shroom', 'shroom', 'bat', 'zombie', 'ram'], spring: true, hurdle: 0.08, tip: '빨간 버섯을 밟으면 천장까지 튄다.' },
   { id: 'sand', tier: 1, n: '모래 유적', wall: ['#dfb26b', '#d0a15b', '#eac282'], floor: ['#e8c98d', '#dfbd7c'], trim: '#a5713a', ceil: '#8a5c33', fog: '#7c4f2e', torch: '#ffc15a', sky: '#fff0c4', mobs: ['mummy', 'mummy', 'scarab', 'bat', 'rocker'], spikes: 0.1, hurdle: 0.06, tip: '구멍 난 칸은 통째로 가시가 솟는다. 들어간 틈에 지나가자.' },
+  { id: 'glow', tier: 1, n: '발광 버섯지대', wall: ['#3f5f86', '#365377', '#4a6d95'], floor: ['#2f4660', '#294057'], trim: '#22344f', ceil: '#17233a', fog: '#10203a', torch: '#5ff0e0', sky: '#7fb8e8', mobs: ['flash', 'flash', 'toad', 'toad', 'shroom', 'bat', 'spider'], spring: true, hurdle: 0.05, props: ['cap', 0.32], tip: '큰 빛버섯을 때리면 터지면서 곁의 몬스터가 비틀거린다. 번쩍버섯이 빛나면 고개를 돌리자.' },
+  { id: 'church', tier: 2, n: '무너진 성당', wall: ['#8a8496', '#7a7488', '#9a94a6'], floor: ['#6b6478', '#5f596c'], trim: '#453f55', ceil: '#2c2838', fog: '#231f30', torch: '#ffcf7a', sky: '#d8cfe8', mobs: ['gargoyle', 'gargoyle', 'monk', 'monk', 'knight', 'bat', 'zombie'], hurdle: 0.05, props: ['pew', 0.24], tip: '가고일은 쳐다보면 돌이 되고 등을 보이면 달려온다. 돌은 망치나 폭탄으로 깨자.' },
   { id: 'forge', tier: 2, n: '꺼진 대장간', wall: ['#7d6663', '#6d5856', '#8c7470'], floor: ['#574a4e', '#4c4045'], trim: '#3a2c30', ceil: '#2f2428', fog: '#2f1d1e', torch: '#ff7a3a', sky: '#ffcdb0', mobs: ['knight', 'knight', 'bomber', 'rocker', 'bat'], spikes: 0.08, hurdle: 0.09, tip: '속 빈 갑옷들이 여기서 태어난다. 바닥 가시도 여기서 만든다.' },
   { id: 'ember', tier: 2, n: '들끓는 화로', wall: ['#8a4438', '#77382f', '#9d5243'], floor: ['#4a3036', '#40292f'], trim: '#2f1c22', ceil: '#2a161a', fog: '#3a1512', torch: '#ff6a2a', sky: '#ffb08a', mobs: ['bomber', 'bomber', 'ram', 'rocker', 'bat', 'knight'], cracks: true, tip: '바닥의 균열이 달아올랐다 식는다. 붉게 빛나면 밟지 말자.' },
   { id: 'crystal', tier: 2, n: '수정 광맥', wall: ['#7f8ad8', '#6d78c8', '#949ee6'], floor: ['#8790cf', '#7a83c2'], trim: '#4a4f8c', ceil: '#33376b', fog: '#2b2f61', torch: '#a8f0ff', sky: '#e2e4ff', mobs: ['imp', 'rocker', 'knight', 'bat', 'scarab'], slip: true, spring: true, hurdle: 0.06, tip: '매끈한 수정 바닥은 미끄럽다. 버섯을 밟아 튀어 오르자.' },
@@ -50,14 +55,23 @@ const STAGES = {
   5: { id: 'hall', n: '어둠의 전당', wall: ['#6a6390', '#5c557e', '#7a72a2'], floor: ['#565078', '#4b4568'], trim: '#342c50', ceil: '#2a2342', fog: '#1d1732', torch: '#a78bff', sky: '#8f86c8', mobs: ['bat', 'zombie'], boss: 'dread', hurdle: 0.05, tip: '종 세 개를 울려야 사다리가 열린다. 어둠의 공포는 싸울 상대가 아니다.' },
   10: { id: 'sewer', n: '낡은 하수도', wall: ['#6f7f6a', '#61705d', '#7e8e78'], floor: ['#4c5a48', '#43503f'], trim: '#37432f', ceil: '#2a3328', fog: '#1f2c22', torch: '#c9e86a', sky: '#c4dcb0', mobs: ['bat', 'zombie', 'shroom'], boss: 'lurker', water: 0.3, hurdle: 0.05, tip: '종 세 개를 울려야 사다리가 열린다. 물이 일렁이면 비켜서자.' },
 };
-const FINAL = STAGES[15] = { id: 'gate', boss: 'rider', n: '왕의 성', wall: ['#a7adc9', '#959cbb', '#b8bdd6'], floor: ['#8a90ae', '#b5525a'], trim: '#5c6284', ceil: '#444a6a', fog: '#3d4266', torch: '#ffd67a', sky: '#fff3d0', mobs: ['bat', 'bomber', 'knight'], tip: '종 세 개를 울려야 성문이 열린다. 유령기수가 돌아다닌다.' };
+STAGES[15] = { id: 'gate', boss: 'rider', n: '왕의 성', wall: ['#a7adc9', '#959cbb', '#b8bdd6'], floor: ['#8a90ae', '#b5525a'], trim: '#5c6284', ceil: '#444a6a', fog: '#3d4266', torch: '#ffd67a', sky: '#fff3d0', mobs: ['bat', 'bomber', 'knight'], tip: '종 세 개를 울려야 사다리가 열린다. 유령기수가 돌아다닌다.' };
+// 공허층(16~20층): 앞 구역의 몬스터가 구분 없이 섞여 나온다. shape: row 가로로 한 줄, col 세로로 한 열, 없으면 보통 미로. 20층은 셋 중 하나에 보스 셋 가운데 둘이 함께 나온다
+const VOID = { tier: 3, void: 1, ceil: '#0d0a1c', mobs: [...new Set(THEMES.flatMap((q) => q.mobs))] };
+const VOIDS = [
+  { ...VOID, id: 'voidrow', shape: 'row', n: '공허층: 한 줄 길', wall: ['#7a63b8', '#6b55a6', '#8b74c8'], floor: ['#54458a', '#4a3c7c'], trim: '#352860', fog: '#20163e', torch: '#c08bff', sky: '#c8b8ff', spring: true, props: ['cap', 0.4], tip: '맵이 옆으로 딱 한 줄이다. 몬스터가 우글거린다. 빛버섯을 터뜨리고, 던지고, 뛰어넘자.' },
+  { ...VOID, id: 'voidcol', shape: 'col', n: '공허층: 한 열 길', wall: ['#4c86a3', '#417893', '#5b97b3'], floor: ['#35607a', '#2e556d'], trim: '#1f4054', fog: '#12303f', torch: '#5ff0e0', sky: '#b0e4f4', hurdle: 0.12, spikes: 0.08, tip: '맵이 앞으로 딱 한 열이다. 몬스터가 우글거린다. 가시 칸으로 꾀어내자.' },
+  { ...VOID, id: 'voidmaze', n: '공허층: 뒤엉킨 미로', wall: ['#a85a9b', '#974e8b', '#b96aab'], floor: ['#6b3f76', '#5f376a'], trim: '#472553', fog: '#32173e', torch: '#ff8fe0', sky: '#f0c4f6', spring: true, spikes: 0.04, hurdle: 0.05, tip: '길은 평범한데 사는 녀석들이 뒤죽박죽이다.' },
+];
+const BOSSES = ['dread', 'lurker', 'rider'];
 
 const PARTS = ['skull', 'ribs', 'armL', 'armR', 'legL', 'legR'];
 const PNAME = { skull: '두개골', ribs: '갈비뼈', armL: '왼팔', armR: '오른팔', legL: '왼다리', legR: '오른다리' };
 const PMAX = { skull: 40, ribs: 80, armL: 30, armR: 30, legL: 35, legR: 35 }; // 뼈마다 최대 체력. 머리와 갈비뼈가 튼튼하다
 const SLIMEHP = 0.8, HEAL = { milk: 25, glue: 30 }; // 슬라임 뼈의 체력 배율, 회복량
 // 부적의 효과: [강화하지 않았을 때, 강화 한 단계마다 더해지는 몫, pct면 백분율로 보여 준다]. 설명의 {v}에 지금 값이 들어간다
-const CHARM = { neck: [0.12, 0.03, 1], boots: [0.08, 0.015, 1], lid: [0.15, 0.03, 1], thorn: [4, 1], greave: [0.45, 0.035, 1], candle: [0.45, 0.045, 1] };
+const CHARM = { neck: [0.12, 0.03, 1], boots: [0.08, 0.015, 1], lid: [0.15, 0.03, 1], thorn: [4, 1], greave: [0.45, 0.035, 1], candle: [0.45, 0, 1] }; // 양초는 강화할 수 없다(isGear)
+const FINE = { color: '#b46bff', spark: '#ffd9ff', trade: 0.5 }; // 고급 장비(ITEMS의 fine)의 빛깔, trade 두더지와 바꿀 때 나올 확률의 배율
 const FIST = { dmg: 5, cd: 0.5, cut: 9 }, HEADBUTT = { dmg: 4, cd: 0.8, cut: 6 }; // 맨주먹, 팔이 없을 때의 박치기
 const BROKEN = 0.65; // 부러져 떨어진 뼈를 다시 끼웠을 때 체력. 휴식터에서 저절로 낫지는 않는다
 const PKIND = { skull: 'b_skull', ribs: 'b_ribs', armL: 'b_arm', armR: 'b_arm', legL: 'b_leg', legR: 'b_leg' };
@@ -68,10 +82,10 @@ const ITEMS = {
   knife: { n: '녹슨 칼', w: 1, h: 3, t: 'w', dmg: 24, cd: 0.56, cut: 60, d: '덩굴과 거미줄을 단숨에 자른다.' },
   pan: { n: '프라이팬', w: 2, h: 3, t: 'w', dmg: 20, cd: 0.82, cut: 14, kb: 3, d: '맞으면 멀리 날아간다. 요리는 못 한다.' },
   torch: { n: '횃불', w: 1, h: 3, t: 'w', dmg: 15, cd: 0.66, cut: 40, light: true, d: '들고 있으면 주변이 환하다. 거미줄도 잘 탄다.' },
-  sword: { n: '굶주린 검', w: 1, h: 4, t: 'w', dmg: 15, cd: 0.58, cut: 40, grow: 'kill', max: 20, d: '몬스터를 잡을 때마다 공격력 +2. 죽으면 처음으로 돌아간다.' },
+  sword: { n: '굶주린 검', w: 1, h: 4, t: 'w', dmg: 20, cd: 0.58, cut: 40, grow: 'kill', max: 20, fine: 1, d: '몬스터를 잡을 때마다 공격력 +2. 죽으면 처음으로 돌아간다.' },
   spear: { n: '기사의 창', w: 1, h: 4, t: 'w', dmg: 19, cd: 0.74, cut: 16, len: 1.6, d: '길다. 다가오기 전에 찌른다.' },
-  hammer: { n: '대왕 망치', w: 2, h: 4, t: 'w', dmg: 40, cd: 1.65, cut: 34, kb: 3.4, stun: 1.1, rare: 1, d: '느리지만 한 방이다. 맞은 녀석은 별을 본다.' },
-  brand: { n: '용암검', w: 1, h: 4, t: 'w', dmg: 34, cd: 0.56, cut: 120, light: true, rare: 1, d: '용암을 굳혀 만든 검. 환하게 타오르고 덩굴도 한 번에 벤다.' },
+  hammer: { n: '대왕 망치', w: 2, h: 4, t: 'w', dmg: 40, cd: 1.65, cut: 34, kb: 3.4, stun: 1.1, rare: 1, fine: 1, d: '느리지만 한 방이다. 맞은 녀석은 별을 본다.' },
+  brand: { n: '용암검', w: 1, h: 4, t: 'w', dmg: 34, cd: 0.56, cut: 120, light: true, rare: 1, fine: 1, d: '용암을 굳혀 만든 검. 환하게 타오르고 덩굴도 한 번에 벤다.' },
   thorn: { n: '가시 조끼', w: 2, h: 2, t: 'c', d: '가방에 두면 나를 때린 몬스터가 {v} 피해를 입는다.' },
   greave: { n: '무쇠 장화', w: 2, h: 2, t: 'c', d: '가방에 두면 얕은 용암의 피해가 {v} 줄어든다. 깊은 용암은 못 막는다.' },
   cloak: { n: '유령 보자기', w: 1, h: 2, t: 'u', use: 0.4, d: '12초 동안 몬스터가 나를 못 본다.' },
@@ -103,7 +117,7 @@ const ITEMS = {
 };
 // [아이템, 가중치(숫자나 층에 따른 식), 나오기 시작하는 층]. 귀한 것은 층마다 LUCK.rare만큼 더 잘 나오고, 장비는 층마다 LUCK.up 확률로 강화된 채 나온다
 const LUCK = { rare: 0.1, up: 0.04 };
-const LOOT = [['glue', 12, 1], ['milk', 10, 1], ['fly', 9, 1], ['wing', 10, 1], ['ice', 10, 1], ['bomb', 22, 1], ['torch', 6, 1], ['pan', 6, 1], ['knife', 5, 1], ['sword', 5, 1], ['neck', 5, 1], ['boots', 5, 1], ['lid', 5, 2], ['candle', 3, 4], ['tooth', 8, 1], ['cup', 5, 2], ['crown', 3, 5], ['spear', 5, 1], ['thorn', 4, 2], ['greave', 4, 3], ['cloak', 5, 3], ['hammer', 3, 3], ['giant', 1.6, 4], ['clock', 1.4, 4], ['bolt', 1.6, 5], ['brand', 1.2, 6], ['ore1', 10, 1], ['ore2', (f) => 1 + f * 0.7, 3], ['ore3', (f) => (f - 5) * 0.6, 6]];
+const LOOT = [['glue', 12, 1], ['milk', 10, 1], ['fly', 9, 1], ['wing', 10, 1], ['ice', 10, 1], ['bomb', 22, 1], ['torch', 6, 1], ['pan', 6, 1], ['knife', 5, 1], ['sword', 1.2, 1], ['neck', 5, 1], ['boots', 5, 1], ['lid', 5, 2], ['candle', 3, 4], ['tooth', 8, 1], ['cup', 5, 2], ['crown', 3, 5], ['spear', 5, 1], ['thorn', 4, 2], ['greave', 4, 3], ['cloak', 5, 3], ['hammer', 1.2, 3], ['giant', 1.6, 4], ['clock', 1.4, 4], ['bolt', 1.6, 5], ['brand', 1.2, 6], ['ore1', 10, 1], ['ore2', (f) => 1 + f * 0.7, 3], ['ore3', (f) => (f - 5) * 0.6, 6]];
 const TRADE = ['sword', 'neck', 'boots', 'lid', 'candle', 'ice', 'bomb', 'milk', 'knife', 'spear', 'thorn', 'greave', 'cloak'], RARES = Object.keys(ITEMS).filter((k) => ITEMS[k].rare);
 
 // 몬스터의 수치는 사용자가 정한 값이다. 행동은 mobs.js의 Brain, 모양은 beasts.js의 BEASTS에 있다
@@ -126,6 +140,15 @@ const MOBS = {
   bomber: { n: '파이어봄', hp: 30, dmg: 60, sp: SPD.mid, size: 80, r: 0.4, h: 0.86, mid: 0.43, see: 4, near: 4.2, fuse: 1, blast: 3.2, stun: 1.5, grip: 6, flinch: 1 },
   rocker: { n: '락커', hp: 45, dmg: 12, sp: SPD.mid, size: 100, r: 0.42, h: 1.08, mid: 0.55, see: 5, near: 10, wind: 0.6, cd: [1.6, 2.4], grip: 5, flinch: 1 },
 
+  // near 번쩍이기 시작하는 거리, reach 눈부신 거리, blind 앞이 안 보이는 초, pop 던져서 떨어졌을 때 둘레 몬스터가 기절하는 거리
+  flash: { n: '번쩍버섯', hp: 40, dmg: 0, sp: SPD.midlow, size: 85, r: 0.36, h: 0.95, mid: 0.48, see: 5, near: 4.5, wind: 0.9, reach: 7, blind: 2.2, pop: 3, cd: [3.5, 5], grip: 5, flinch: 1 },
+  // dmg 혀, bite 물기, reach 혀 길이, cool 혀를 다시 뻗기까지
+  toad: { n: '낚시두꺼비', hp: 75, dmg: 8, bite: 16, sp: SPD.mid, size: 135, r: 0.5, h: 1, mid: 0.5, see: 5, near: 5, wind: 0.75, reach: 5.4, cool: 3.2, cd: [0.9, 1.4], grip: 4 },
+  // stone 돌일 때 받는 피해의 배율. 기절시키는 무기, 폭발, 던지기는 그대로 들어간다
+  gargoyle: { n: '가고일', hp: 110, dmg: 26, sp: SPD.high, size: 165, r: 0.45, h: 1.75, mid: 0.85, see: 6, near: 1.5, wind: 0.4, reach: 1.6, cd: [0.9, 1.3], hit: { kb: 6 }, stone: 0.2, crush: 0.4, shatter: 1, grip: 3 }, // 돌일 때 받는 피해 비율 stone, 망치는 crush. shatter: 폭탄에 바로 부서진다
+  // wax 바닥에 남는 촛농: r 반지름, hot 뜨거운 초, dps 그동안의 초당 피해, last 굳어서 남는 초
+  monk: { n: '촛농 수사', hp: 65, dmg: 10, sp: SPD.midlow, size: 155, r: 0.4, h: 1.75, mid: 0.85, see: 6, near: 9, wind: 0.8, cd: [2.2, 3.2], wax: { r: 1.25, hot: 1.6, dps: 12, last: 8 }, grip: 4, flinch: 1 },
+
   golem: { n: '얼음골렘', elite: 1, tough: 0.5, hp: 200, dmg: 30, sp: SPD.low, size: 220, r: 0.85, h: 2.38, mid: 1.2, see: 6, near: 2.7, wind: 1.7, reach: 3.3, arc: -0.2, cd: [1.2, 1.8], cold: 4.2, heavy: 1, hit: { fl: 16, up: 7.5 }, grip: 2.5 },
   screamer: { n: '스크리머', elite: 1, tough: 0.5, hp: 125, dmg: 35, sp: SPD.high, size: 170, r: 0.6, h: 1.08, mid: 0.6, see: 0, reach: 1.6, arc: 0.1, hit: { kb: 2 }, stun: 0.4, grip: 2.5 },
   eligan: { n: '엘리건', elite: 1, tough: 0.5, hp: 150, dmg: 25, sp: SPD.midhigh, size: 210, r: 0.52, lo: 0.25, h: 1.25, mid: 0.75, hover: 1, see: 8, near: 5, wind: 0.85, aim: 0.41, cd: [1.4, 2], rush: { v: 9.5, t: 0.9, kb: 9 }, grip: 2.5 },
@@ -137,6 +160,8 @@ const MOBS = {
   rider: { n: '유령기수', boss: 1, tough: 0.25, hp: 650, dmg: 40, sp: 5, foot: SPD.low, size: 290, r: 0.85, h: 3, mid: 1.6, see: 12, wind: 1.1, spear: 30, flame: { dps: 20, last: 10, r: 1.25 }, rush: { v: 12.5, t: 1.5, dmg: 40, fl: 13, up: 6 }, walk: { v: 6.5, t: 1.1, dmg: 40, fl: 11, up: 5 }, grip: 2 },
   steed: { n: '유령기수의 말', tough: 0.5, hp: 120, dmg: 18, sp: 5, size: 230, r: 0.7, h: 2, mid: 1.1, see: 6, near: 8, wind: 0.7, cool: 2.5, rush: { v: 10, t: 0.9, fl: 11, up: 5.5 }, grip: 2.5 },
 };
+// 맵에 놓이는 소품. 몸과 던진 것이 부딪히고, 때리거나 들이받으면 부서진다. cap 빛버섯: 터지면 burst(m) 안의 몬스터가 stun초 기절. pew 긴 의자: h보다 높이 뛰면 넘어간다
+const PROP = { cap: { hp: 28, r: 0.3, burst: 2.4, stun: 1.2 }, pew: { hp: 60, w: 0.55, d: 0.26, h: 0.5 }, ram: 45, toss: 40, body: 20 }; // ram 돌진한 몬스터, toss 던진 몬스터, body 날아간 해골이 소품에 주는 피해
 const ELITES = Object.keys(MOBS).filter((k) => MOBS[k].elite);
 // 엘리트가 나올 확률: early 1~5층, late 6층, step 그 뒤로 한 층마다, pity 안 나온 층마다 다음 층에 얹히는 몫(나오면 사라진다)
 const ELITE = { early: 0.06, late: 0.24, step: 0.03, pity: 0.18 };
@@ -180,16 +205,18 @@ const MOLE_IDLE = ['반짝이는 거 있수?', '금니 하나면 좋은 거 드�
 
 function themeOrder(seed) { // 5층 구간마다 그 구간의 테마로만 채우되 같은 테마가 연달아 나오지 않게 섞는다
   const r = rngOf(seed ^ 0x51ed), out = []; // 구간의 마지막 층은 정해진 보스 무대다
-  for (let t = 0; t < TIERS.length; t++) { const pool = THEMES.filter((q) => q.tier === t), end = (t + 1) * 5 - 1; while (out.length < end) { const s = shuffle(pool, r); if (out.length && s[0] === out[out.length - 1]) s.push(s.shift()); out.push(...s.slice(0, end - out.length)); } out.push(STAGES[end + 1]); }
+  for (let t = 0; t < TIERS.length; t++) { const pool = [...THEMES, ...VOIDS].filter((q) => q.tier === t), end = (t + 1) * 5 - 1; while (out.length < end) { const s = shuffle(pool, r); if (out.length && s[0] === out[out.length - 1]) s.push(s.shift()); out.push(...s.slice(0, end - out.length)); } out.push(STAGES[end + 1] || blastOf(pick(pool.filter((q) => q !== out[out.length - 1]), r), shuffle([...BOSSES], r).slice(0, 2))); }
   return out;
 }
+const blastOf = (T, boss) => ({ ...T, n: '공허의 폭발', blast: 1, boss, tip: `종 세 개를 울려야 성문이 열린다. ${josa(MOBS[boss[0]].n, '과', '와')} ${josa(MOBS[boss[1]].n, '이', '가')} 함께 나온다!`, ...(boss.includes('lurker') ? { water: 0.3, wcol: '#5a3fa8' } : {}) }); // 20층. 잠복꾼이 나오면 바닥에 물이 깔린다
+const pickFair = (l) => { const k = pick(l); return ITEMS[k].fine && Math.random() > FINE.trade ? pick(l.filter((q) => !ITEMS[q].fine)) : k; }; // 고급 장비는 덜 나오게 고른다
 const worth = (it) => { const d = ITEMS[it.k]; return d.t === 't' ? d.gold : d.t === 'w' ? Math.min(4, (d.rare ? 4 : 1) + Math.floor((it.up || 0) / 2) + Math.floor((it.lv || 0) / 6)) : d.t === 'c' ? Math.min(4, 1 + Math.floor((it.up || 0) / 2)) : 0; }; // 강화 재료 좌판에서 쳐 주는 값: 보물, 무기(덩굴 채찍 포함), 부적
-const isGear = (it) => !!it && (ITEMS[it.k].t === 'w' || ITEMS[it.k].t === 'c'); // 강화할 수 있는 것
+const isGear = (it) => !!it && (ITEMS[it.k].t === 'w' || (ITEMS[it.k].t === 'c' && it.k !== 'candle')); // 강화할 수 있는 것: 무기와 부적. 영혼 양초는 안 된다
 const charmVal = (k, up = 0) => CHARM[k][0] + CHARM[k][1] * up, charmText = (k, up) => (CHARM[k][2] ? `${Math.round(charmVal(k, up) * 1000) / 10}%` : String(Math.round(charmVal(k, up) * 10) / 10));
 const powerOf = (it, up = it.up || 0) => { const d = ITEMS[it.k]; return CHARM[it.k] ? charmText(it.k, up) : d.dmg ? String(Math.round((d.dmg + (it.k === 'sword' ? 2 * (it.lv || 0) : 0)) * (1 + UP.dmg * up))) : ''; }; // 화면에 보여 주는 지금 수치
-const itemDesc = (it) => ITEMS[it.k].d.replace('{v}', powerOf(it)) + (isGear(it) && (it.up || 0) < UP.max ? ` 한 단계 더 강화하면 ${powerOf(it, (it.up || 0) + 1)}.` : '');
+const itemDesc = (it) => (ITEMS[it.k].fine ? '고급 장비. ' : '') + ITEMS[it.k].d.replace('{v}', powerOf(it)) + (isGear(it) && (it.up || 0) < UP.max ? ` 한 단계 더 강화하면 ${powerOf(it, (it.up || 0) + 1)}.` : '');
 function rollLoot(r, floor) { // 높은 층일수록 귀한 것, 좋은 재료, 이미 강화된 장비가 잘 나온다
-  const t = LOOT.filter((l) => l[2] <= floor).map((l) => [l[0], (typeof l[1] === 'function' ? l[1](floor) : l[1]) * (ITEMS[l[0]].rare ? 1 + floor * LUCK.rare : 1)]); let s = r() * t.reduce((a, l) => a + l[1], 0), k = 'glue';
+  const t = LOOT.filter((l) => l[2] <= floor).map((l) => [l[0], (typeof l[1] === 'function' ? l[1](floor) : l[1]) * (ITEMS[l[0]].rare || ITEMS[l[0]].fine ? 1 + floor * LUCK.rare : 1)]); let s = r() * t.reduce((a, l) => a + l[1], 0), k = 'glue';
   for (const l of t) if ((s -= l[1]) <= 0) { k = l[0]; break; } const it = { k, ...(ITEMS[k].grow ? { lv: 0 } : {}) }, a = r(), b = r(); if (isGear(it) && a < floor * LUCK.up) it.up = 1 + Math.floor(b * (1 + floor / 5)); return it;
 }
 function rollOre(floor, gold = 1) { const a = Math.random(), three = clamp((gold - 1) * 0.12 + (floor - 5) * 0.04, 0, 0.7), two = clamp(0.1 + gold * 0.12 + floor * 0.035, 0, 0.95); return { k: a < three ? 'ore3' : a < two ? 'ore2' : 'ore1' }; }
